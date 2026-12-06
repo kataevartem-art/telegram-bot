@@ -12,7 +12,7 @@ import shutil
 import sqlite3
 import time
 import uuid
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -64,11 +64,16 @@ def ready():
     return True
 
 
+@contextmanager
 def connect():
     db = config()["database"]
     conn = sqlite3.connect(db, timeout=5)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def initialise():
