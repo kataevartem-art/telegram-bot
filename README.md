@@ -19,7 +19,7 @@ Coverage: 23 Schengen destinations with application-submission points in Antalya
 | Estonia | VFS Global | https://visa.vfsglobal.com/tur/en/est |
 | Finland | VFS Global | https://visa.vfsglobal.com/tur/en/fin |
 | Germany | iDATA | https://www.idata.com.tr/deutsch/en |
-| Greece | Kosmos Vize | https://web01.kosmosvize.com.tr/ |
+| Greece | Kosmos Vize | https://www.kosmosvize.com.tr/tr-tr/randevual |
 | Iceland (via Denmark) | VFS Global | https://visa.vfsglobal.com/tur/en/dnk |
 | Italy | iDATA | https://it-tr-appointment.idata.com.tr/en |
 | Latvia | VFS Global | https://visa.vfsglobal.com/tur/en/lva |
@@ -110,3 +110,8 @@ Official registration: https://it-tr-appointment.idata.com.tr/en/membership/regi
 - Each person runs `/id`. Optionally add BOTH numeric IDs to Railway Variables -> `SUBSCRIBER_IDS` (comma-separated) to restore subscriptions after an ephemeral Railway restart. Prefer a Railway volume for full persistence of subscriptions and preferences.
 - With a permitted source of appointment availability, **a single available slot** can trigger an alert to both users. This is not a hold or reservation. Only one user may successfully reserve a one-slot appointment; this bot does not automatically book it.
 - **Automatic joining of provider queues or booking is NOT implemented.** It requires a specific provider's authorisation and supported booking interface, as well as each applicant's required login and consent. Never share account passwords, passport data, or one-time codes in Telegram or public GitHub. Any facial check, CAPTCHA, or payment must be completed personally as required.
+
+
+## Greece booking link (Kosmos Vize)
+
+The Greece button uses the [official Kosmos Vize appointment page](https://www.kosmosvize.com.tr/tr-tr/randevual) instead of the older web01 subdomain. Kosmos says the application form must be completed **before** creating a booking; choose Antalya under the Izmir consular jurisdiction. This means appointment booking without prior form entry is not possible in this route. If the Kosmos server itself is unavailable, a link change cannot fix that outage. Source: https://www.kosmosvize.com.tr/tr-tr/randevual (reviewed Dec 6, 2026).
