@@ -1,5 +1,7 @@
 import os
 import unittest
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from unittest.mock import patch
 
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test:dummy")
@@ -34,6 +36,24 @@ class SlotNormalisationTests(unittest.TestCase):
 
     def test_rejects_invalid_date(self):
         self.assertIsNone(bot.normalise_slot({**self.slot, "date": "no-date"}))
+
+    def test_next_spain_release_december(self):
+        timestamp = datetime(2026, 12, 6, 15, 57, tzinfo=ZoneInfo("Europe/Istanbul"))
+        self.assertEqual(
+            bot.next_spain_opening(timestamp),
+            datetime(2026, 12, 16, 9, 0, tzinfo=ZoneInfo("Europe/Istanbul")),
+        )
+
+    def test_next_spain_release_rolls_month(self):
+        timestamp = datetime(2026, 12, 16, 9, 0, tzinfo=ZoneInfo("Europe/Istanbul"))
+        self.assertEqual(
+            bot.next_spain_opening(timestamp),
+            datetime(2027, 1, 1, 9, 0, tzinfo=ZoneInfo("Europe/Istanbul")),
+        )
+
+    def test_greece_and_germany_accepted(self):
+        self.assertEqual(bot.normalise_slot({**self.slot, "country": "Greece"})["country"], "Греция")
+        self.assertEqual(bot.normalise_slot({**self.slot, "country": "Germany"})["country"], "Германия")
 
     def test_booking_url_restricts_hosts(self):
         result = bot.normalise_slot({**self.slot, "booking_url": "https://example.com/phish"})
