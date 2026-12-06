@@ -10,6 +10,8 @@ A Russian-language Telegram bot for appointment **notifications for 2 applicants
 
 - `/start` — subscribe to alerts for 2 applicants
 - `/status` — see whether real monitoring is configured
+- `/nextspain` — next published BLS Spain slot-release date (not live availability)
+- Automatic Spain reminder on the 1st and 16th at 08:45 Türkiye time, 15 minutes before the officially announced release time. Applies to subscribers to Spain or All countries; notifications are reminders, NOT confirmations of available slots.
 - `/countries` — see currently prepared country filters
 - `/country Все` or `/country Италия` — choose alerts
 - `/links` — official informational/booking websites
@@ -19,7 +21,7 @@ A Russian-language Telegram bot for appointment **notifications for 2 applicants
 - `/testalert` — admin-only message explicitly marked as test
 - `/grantadmin 123456789` / `/revokeadmin 123456789` — owner only
 
-The prepared filters are **Spain, Italy, Netherlands, Slovakia**. They are *not* a guarantee that any country currently offers local submission in Antalya or that appointments are open. Check the consular jurisdiction and applicant eligibility for each country. Apply through the country that is the **main destination** of the actual itinerary.
+The prepared filters are **Spain, Italy, Netherlands, Greece, Germany, Slovakia**. They are *not* a guarantee that any country currently offers local submission in Antalya or that appointments are open. Check the consular jurisdiction and applicant eligibility for each country. Apply through the country that is the **main destination** of the actual itinerary.
 
 ## Railway deployment
 
@@ -39,7 +41,7 @@ In **Railway → telegram-bot → Variables**:
 
 Do **not** place tokens, passwords, passport details or personal data in GitHub. The old AI-chat variables `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` are unused by this implementation and can be removed from Railway if they are no longer needed.
 
-**Persistent data:** SQLite stores subscriptions, admins, and previously delivered alerts. Without a mounted Railway volume, redeployments may erase this database. To persist it, add a Railway volume and set `DB_PATH` to a file under its mount path. A single instance of this bot should poll the Telegram token at a time.
+**Persistent data:** SQLite stores subscriptions, admins, and previously delivered alerts. Without a mounted Railway volume, redeployments may erase this database. For owner Telegram IDs specified in `OWNER_IDS`, the service recreates a subscription after a reset, but non-owner subscriptions and past delivered-alert keys are not persisted. To persist it, add a Railway volume and set `DB_PATH` to a file under its mount path. A single instance of this bot should poll the Telegram token at a time.
 
 ## Authorised data feed
 
@@ -65,7 +67,9 @@ The sample is **fictional**, not a real availability claim. The upstream feed mu
 Official entry points:
 - Spain: https://turkey.blsspainvisa.com/
 - Italy: https://www.idata.com.tr/
-- Netherlands: https://visa.vfsglobal.com/
+- Netherlands: https://visa.vfsglobal.com/tur/en/nld/
+- Greece: https://web01.kosmosvize.com.tr/
+- Germany: https://www.idata.com.tr/
 - Slovakia: https://www.mzv.sk/
 
 ## Local development
@@ -84,3 +88,7 @@ Do not start the same token simultaneously on Railway and locally: Telegram long
 ```sh
 python -m unittest discover -s tests
 ```
+
+## Official reminder source
+
+The official BLS Spain website publishes a release schedule: 1st and 16th of each month at 09:00 Türkiye local time (as checked 2026-12-06): https://turkey.blsspainvisa.com/istanbul/english/ . The bot reminds subscribers at 08:45. This is **not** a claim that slots have been made available or that the office in Antalya has two appointments. Adults must arrange individual appointments per the BLS instructions; personal facial verification remains with the applicants.
