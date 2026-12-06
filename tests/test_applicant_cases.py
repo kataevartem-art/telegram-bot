@@ -69,7 +69,7 @@ class ApplicantCaseTests(unittest.IsolatedAsyncioTestCase):
             self.update, self.context, bot.connection, bot.ALIASES, bot.COUNTRY_DATA,
         )
         self.assertIsNone(cases.get_application(bot.connection, 10101))
-        self.assertIn("нашего сервиса", self.message.reply_text.call_args.args[0])
+        self.assertIn("В НАШЕМ сервисе", self.message.reply_text.call_args.args[0])
 
     async def test_public_status_never_fakes_confirmation(self):
         cases.register(bot.connection, 10101, "Италия")
