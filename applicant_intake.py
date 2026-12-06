@@ -307,6 +307,7 @@ async def erasepassport(update, context, factory):
 
 def expire_old_documents(factory):
     now = _utcnow()
+    count = 0
     with factory() as conn:
         rows = list(conn.execute("SELECT chat_id,path,expires_at FROM encrypted_passports"))
         for row in rows:
@@ -318,7 +319,5 @@ def expire_old_documents(factory):
                 Path(row["path"]).unlink(missing_ok=True)
                 conn.execute("DELETE FROM encrypted_passports WHERE chat_id=?", (row["chat_id"],))
                 conn.execute("DELETE FROM passport_consents WHERE chat_id=?", (row["chat_id"],))
-    return sum(
-        1 for row in rows
-        if not row["expires_at"] or datetime.fromisoformat(row["expires_at"]) <= now
-    )
+                count += 1
+    return count
