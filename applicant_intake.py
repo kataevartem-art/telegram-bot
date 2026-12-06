@@ -202,8 +202,7 @@ async def apply(update, context, factory):
     consent_command = ("/consent СОГЛАСЕН СВОЙ 18+" if mode == "public"
                        else "/consent СОГЛАСЕН")
     await update.effective_message.reply_text(
-        heading
-        f"Ответственный: {cfg['controller']}\n"
+        heading + f"Ответственный: {cfg['controller']}\n"
         f"Контакт: {cfg['contact']}\n"
         f"Условия обработки: {notice}\n"
         f"Срок действия паспорта: {MAX_DAYS} дней; удаление по ближайшей ежечасной проверке.\n\n"
@@ -263,7 +262,8 @@ async def consent(update, context, factory):
         "✅ Согласие принято для загрузки одного собственного паспорта. "
         "Теперь отправь ОДНО фото или файл паспорта "
         "в личный чат (JPG/PNG/PDF, до 6 МБ). "
-        "Его получит только зашифрованное хранилище бота; "
+        "Исходный файл проходит через Telegram, затем хранится "
+        "в зашифрованном виде на сервере; "
         "это не запускает регистрацию в визовых системах."
     )
 
@@ -297,6 +297,7 @@ def reserve_public_upload(factory, chat_id):
             (chat_id, now.isoformat()),
         )
     return True, ""
+
 
 def _valid_bytes(data):
     return (
@@ -334,7 +335,7 @@ async def passport_upload(update, context, factory):
     if not has_consent(factory, chat_id, mode):
         await update.effective_message.reply_text(
             "Паспорт НЕ скачан и НЕ сохранён. Сначала прочитай /apply и "
-            "предоставь явное согласие через /apply и /consent."
+            "подтверди согласие командой, указанной в /apply."
         )
         return
     msg = update.effective_message
