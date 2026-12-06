@@ -427,6 +427,13 @@ def main():
     if not TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN не задан в Railway Variables")
     init_db()
+    # Restore owner subscription after ephemeral filesystem reset.
+    with connection() as conn:
+        for owner_id in OWNER_IDS:
+            conn.execute(
+                "INSERT OR IGNORE INTO subscriptions(chat_id,country,enabled) "
+                "VALUES(?,'Все',1)", (owner_id,)
+            )
     app = Application.builder().token(TOKEN).post_init(configure_commands).build()
     commands = {
         "start": start, "help": help_cmd, "status": status, "countries": countries,
