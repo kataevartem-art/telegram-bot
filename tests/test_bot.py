@@ -38,7 +38,14 @@ class AntalyaSchengenTests(unittest.TestCase):
             bot.COUNTRY_DATA["Италия"][1],
             "https://it-tr-appointment.idata.com.tr/en",
         )
-        self.assertIn("отдельный аккаунт", bot.WAITLISTS["Италия"]["note"])
+        self.assertIn("одну индивидуальную запись", bot.WAITLISTS["Италия"]["note"])
+
+    def test_greece_uses_official_booking_page(self):
+        self.assertEqual(
+            bot.COUNTRY_DATA["Греция"][1],
+            "https://www.kosmosvize.com.tr/tr-tr/randevual",
+        )
+        self.assertIn("сначала заполнить", bot.APPOINTMENT_NOTES["Греция"])
 
     def test_23_verified_destinations(self):
         self.assertEqual(len(bot.COUNTRY_DATA), 23)
