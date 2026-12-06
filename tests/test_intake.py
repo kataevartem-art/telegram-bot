@@ -36,6 +36,7 @@ class EncryptedPassportLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.db = self.mount / "cases.sqlite3"
         self.env = patch.dict(os.environ, {
             "PASSPORT_UPLOAD_ENABLED": "true",
+            "PASSPORT_ALLOWED_USER_IDS": "60001",
             "PASSPORT_ENCRYPTION_KEY": Fernet.generate_key().decode(),
             "PRIVACY_NOTICE_URL": "https://example.org/notice",
             "DATA_CONTROLLER_NAME": "Demo Controller",
@@ -74,6 +75,15 @@ class EncryptedPassportLifecycleTests(unittest.IsolatedAsyncioTestCase):
             send_message=AsyncMock(),
         )
         self.context = SimpleNamespace(bot=self.bot, args=[])
+
+    async def test_another_telegram_user_is_denied_before_download(self):
+        self.chat.id = 60002
+        self.context.args = ["СОГЛАСЕН"]
+        await intake.consent(self.update, self.context, bot.connection)
+        self.assertFalse(intake.has_consent(bot.connection, self.chat.id))
+        await intake.passport_upload(self.update, self.context, bot.connection)
+        self.bot.get_file.assert_not_awaited()
+        self.assertIsNone(intake.passport_record(bot.connection, self.chat.id))
 
     async def test_download_refused_without_consent(self):
         await intake.passport_upload(self.update, self.context, bot.connection)
