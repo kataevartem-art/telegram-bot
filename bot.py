@@ -10,7 +10,7 @@ import logging
 import os
 import re
 import sqlite3
-from datetime import date, datetime
+from datetime import datetime, time as local_time
 from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
@@ -29,7 +29,9 @@ CHECK_SECONDS = max(60, int(os.getenv("CHECK_EVERY_SECONDS", "300")))
 COUNTRY_DATA = {
     "Испания": ("BLS", "https://turkey.blsspainvisa.com/"),
     "Италия": ("iDATA", "https://www.idata.com.tr/"),
-    "Нидерланды": ("VFS Global", "https://visa.vfsglobal.com/"),
+    "Нидерланды": ("VFS Global", "https://visa.vfsglobal.com/tur/en/nld/"),
+    "Греция": ("Kosmos Vize", "https://web01.kosmosvize.com.tr/"),
+    "Германия": ("iDATA", "https://www.idata.com.tr/"),
     "Словакия": ("Официальная визовая информация", "https://www.mzv.sk/"),
 }
 ALIASES = {
@@ -38,9 +40,11 @@ ALIASES = {
     "италия": "Италия", "italy": "Италия", "it": "Италия",
     "нидерланды": "Нидерланды", "netherlands": "Нидерланды", "nl": "Нидерланды",
     "словакия": "Словакия", "slovakia": "Словакия", "sk": "Словакия",
+    "греция": "Греция", "greece": "Греция", "gr": "Греция",
+    "германия": "Германия", "germany": "Германия", "de": "Германия",
 }
 ALLOWED_HOSTS = (
-    "blsspainvisa.com", "idata.com.tr", "vfsglobal.com", "mzv.sk"
+    "blsspainvisa.com", "idata.com.tr", "vfsglobal.com", "mzv.sk", "kosmosvize.com.tr"
 )
 _last = {"time": "Не выполнялась", "result": "Источник реальных слотов не подключён"}
 _lock = asyncio.Lock()
@@ -226,6 +230,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/status — состояние мониторинга\n"
         "/countries — список направлений\n"
         "/country Все — все направления\n"
+        "/nextspain — дата следующего открытия записи Испании\n"
         "/country Италия — выбрать страну (также Испания, Нидерланды, Словакия)\n"
         "/links — официальные ссылки\n"
         "/check — проверить подключённый источник\n"
@@ -244,7 +249,8 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"📡 Реальный источник слотов: {'подключён' if FEED_URL else 'НЕ ПОДКЛЮЧЁН'}\n"
         f"🕒 Последняя проверка: {_last['time']}\n"
         f"Результат: {_last['result']}\n"
-        f"Интервал проверок после подключения: {CHECK_SECONDS} сек."
+        f"Интервал проверок после подключения: {CHECK_SECONDS} сек.\n"
+        "🇪🇸 Напоминание BLS: 1-го и 16-го числа в 08:45 (не сообщение о наличии слотов)."
     )
 
 async def countries(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -262,7 +268,7 @@ async def choose_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not country:
         await update.message.reply_text(
             "Выбери: /country Все, /country Испания, /country Италия, "
-            "/country Нидерланды или /country Словакия"
+            "/country Нидерланды, /country Греция, /country Германия или /country Словакия"
         )
         return
     subscribe(update.effective_chat.id)
@@ -342,10 +348,68 @@ async def revokeadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.execute("DELETE FROM admins WHERE user_id=?", (int(context.args[0]),))
     await update.message.reply_text("Права администратора отозваны.")
 
+
+def next_spain_opening(now=None):
+    """Next *announced release*, not actual appointment availability."""
+    now = now or datetime.now(TZ)
+    year, month = now.year, now.month
+    for _ in range(15):
+        for day in (1, 16):
+            candidate = datetime(year, month, day, 9, 0, tzinfo=TZ)
+            if candidate > now:
+                return candidate
+        if month == 12:
+            month = 1
+            year += 1
+        else:
+            month += 1
+    raise RuntimeError("Could not calculate Spain appointment release")
+
+
+async def nextspain(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    when = next_spain_opening()
+    await update.message.reply_text(
+        f"🇪🇸 Следующее объявленное открытие записи BLS: "
+        f"{when:%d.%m.%Y} в 09:00 по Турции.\n"
+        "🔔 Подписанным пользователям с выбором «Все» или «Испания» "
+        "бот пришлёт напоминание в 08:45.\n"
+        "⚠️ Это расписание публикации слотов, а не гарантия свободной записи.\n"
+        "Для двух взрослых требуются отдельные записи; "
+        "проверку лица каждый проходит самостоятельно.\n"
+        "Официальный сайт: https://turkey.blsspainvisa.com/"
+    )
+
+
+async def spain_release_reminder(context: ContextTypes.DEFAULT_TYPE):
+    current = datetime.now(TZ)
+    if current.day not in (1, 16):
+        return
+    with connection() as conn:
+        subscribers = list(conn.execute(
+            "SELECT chat_id FROM subscriptions "
+            "WHERE enabled=1 AND country IN ('Все','Испания')"
+        ))
+    msg = (
+        "⏰ НАПОМИНАНИЕ — НЕ СООБЩЕНИЕ О СВОБОДНОМ СЛОТЕ\n"
+        "🇪🇸 BLS Испания: сегодня в 09:00 по Турции объявлено "
+        "открытие визовых записей.\n"
+        "📍 Выбери центр Антальи и самостоятельно проверь "
+        "доступность двух отдельных записей.\n"
+        "🔐 Личная проверка лица и подтверждение записи обязательны.\n"
+        "https://turkey.blsspainvisa.com/"
+    )
+    for subscriber in subscribers:
+        try:
+            await context.bot.send_message(chat_id=subscriber["chat_id"], text=msg)
+        except Exception as exc:
+            LOG.warning("Spain reminder delivery failed: %s", type(exc).__name__)
+
+
 async def configure_commands(app: Application):
     await app.bot.set_my_commands([
         BotCommand("start", "Включить уведомления"),
         BotCommand("status", "Состояние мониторинга"),
+        BotCommand("nextspain", "Следующая дата открытия Испании"),
         BotCommand("countries", "Доступные направления"),
         BotCommand("links", "Официальные сайты записи"),
         BotCommand("check", "Проверить наличие источника"),
@@ -366,6 +430,7 @@ def main():
     app = Application.builder().token(TOKEN).post_init(configure_commands).build()
     commands = {
         "start": start, "help": help_cmd, "status": status, "countries": countries,
+        "nextspain": nextspain,
         "country": choose_country, "links": links, "id": identity,
         "stop": stop, "check": check, "testalert": testalert,
         "grantadmin": grantadmin, "revokeadmin": revokeadmin,
@@ -374,6 +439,11 @@ def main():
         app.add_handler(CommandHandler(name, handler))
     if FEED_URL:
         app.job_queue.run_repeating(job, interval=CHECK_SECONDS, first=10)
+    app.job_queue.run_daily(
+        spain_release_reminder,
+        time=local_time(hour=8, minute=45, tzinfo=TZ),
+        name="spain-official-release-reminder",
+    )
     LOG.info("Starting Antalya visa alerts. Feed configured: %s. Owner IDs: %s",
              bool(FEED_URL), bool(OWNER_IDS))
     app.run_polling(drop_pending_updates=True)
