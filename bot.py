@@ -39,6 +39,7 @@ COUNTRY_DATA = {
     "Финляндия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/fin"),
     "Германия": ("iDATA", "https://www.idata.com.tr/deutsch/en"),
     "Греция": ("Kosmos Vize", "https://web01.kosmosvize.com.tr/"),
+    "Исландия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/dnk"),
     "Италия": ("iDATA", "https://www.idata.com.tr/ita/en"),
     "Латвия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/lva"),
     "Литва": ("VFS Global", "https://visa.vfsglobal.com/tur/en/ltu"),
@@ -65,6 +66,7 @@ COUNTRY_CODES = {
     "Финляндия": ("Finland", "fin", "fi"),
     "Германия": ("Germany", "de"),
     "Греция": ("Greece", "gr"),
+    "Исландия": ("Iceland", "isl", "is"),
     "Италия": ("Italy", "it"),
     "Латвия": ("Latvia", "lva", "lv"),
     "Литва": ("Lithuania", "ltu", "lt"),
@@ -94,6 +96,7 @@ APPOINTMENT_NOTES = {
     "Испания": "BLS может потребовать распознавание лица. Каждому взрослому нужна отдельная запись.",
     "Дания": "Для некоторых типов виз действует очередь VFS; проверь условия перед записью.",
     "Германия": "Для некоторых категорий запись через очередь iDATA.",
+    "Исландия": "Для Исландии запись проходит через датский VFS Global.",
     "Словакия": "Для ряда заявителей действуют отдельные правила записи через посольство.",
 }
 _last = {"time": "Не выполнялась", "result": "Источник реальных слотов не подключён"}
