@@ -468,6 +468,68 @@ async def status_cmd(update, context, factory):
     await update.effective_message.reply_text(text)
 
 
+async def pilot_cmd(update, context, factory, aliases, countries):
+    """Choose a real primary destination; never register randomly everywhere."""
+    if update.effective_chat.type != "private":
+        return
+    valid, why = _eligible(factory, update.effective_chat.id)
+    if not valid:
+        await update.effective_message.reply_text("🔒 " + why)
+        return
+    chat_id = update.effective_chat.id
+    raw = " ".join(context.args).casefold().strip()
+    if not raw:
+        await status_cmd(update, context, factory)
+        await update.effective_message.reply_text(
+            "Для одного реального визового направления отправь /pilot Италия "
+            "(либо страну основной поездки). Не создавай заявления "
+            "в странах, в которые поездка не планируется."
+        )
+        return
+    country = aliases.get(raw)
+    if country not in countries:
+        await update.effective_message.reply_text(
+            "Неизвестное направление. Список: /countries. "
+            "Укажи только фактическую страну основной поездки."
+        )
+        return
+    current = cases.get_application(factory, chat_id)
+    if current and current["destination_country"] != country:
+        await update.effective_message.reply_text(
+            "Активная индивидуальная заявка уже есть на "
+            + current["destination_country"]
+            + ". Для корректировки сначала /cancelapplication. "
+            "Паспорта повторно отправлять не нужно."
+        )
+        return
+    if not current:
+        current, _ = cases.register(factory, chat_id, country)
+    _, record = _get_draft(factory, chat_id)
+    profile_state = (
+        "MRZ подтверждена владельцем" if record and record[1] else
+        "MRZ распознана, но ожидает проверки через /confirmprofile"
+        if record else
+        "MRZ не извлечена; начни с /preparepassport"
+    )
+    provider, url = countries[country]
+    await update.effective_message.reply_text(
+        f"🧭 ПИЛОТ ОДНОЙ ВИЗОВОЙ ЗАЯВКИ\n"
+        f"Внутренний номер: {current['application_id']}\n"
+        f"Страна основной поездки: {country}\n"
+        f"Оператор: {provider}\n"
+        f"Паспорт: файл существует в защищённом хранилище\n"
+        f"Поля: {profile_state}\n\n"
+        f"Официальный портал: {url}\n"
+        "Вход, SMS/email, CAPTCHA и оплата (если применимы) "
+        "требуют участия заявителя.\n"
+        "Подлинная регистрация/очередь у оператора: НЕ ПОДТВЕРЖДЕНЫ.\n"
+        "Свободные слоты: НЕТ ПОДКЛЮЧЁННОГО ИСТОЧНИКА.\n"
+        "Бронь: НЕ СОЗДАНА.\n\n"
+        "После собственной регистрации можно отметить её: /accountdone. "
+        "Это только твоя отметка, без внешней проверки."
+    )
+
+
 def purge(factory, chat_id):
     with factory() as conn:
         conn.execute("DELETE FROM passport_mrz_drafts WHERE chat_id=?", (chat_id,))
