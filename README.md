@@ -21,7 +21,7 @@ Coverage: 23 Schengen destinations with official application-submission points i
 | Germany | iDATA | https://www.idata.com.tr/deutsch/en |
 | Greece | Kosmos Vize | https://web01.kosmosvize.com.tr/ |
 | Iceland (via Denmark) | VFS Global | https://visa.vfsglobal.com/tur/en/dnk |
-| Italy | iDATA | https://www.idata.com.tr/ita/en |
+| Italy | iDATA | https://it-tr-appointment.idata.com.tr/en |
 | Latvia | VFS Global | https://visa.vfsglobal.com/tur/en/lva |
 | Lithuania | VFS Global | https://visa.vfsglobal.com/tur/en/ltu |
 | Luxembourg | VFS Global | https://visa.vfsglobal.com/tur/en/lux |
@@ -96,3 +96,7 @@ Send `/waitlists` to the Telegram bot to see the official guidance and visit the
 - **Italy:** [iDATA registration guide](https://www.idata.com.tr/ita/en/appointment-procedures), including adding another applicant using their registration number.
 
 **Security:** The Telegram bot does NOT read email inboxes, register applicants in the waitlist, reserve appointments, make payments, bypass anti-bot checks, or claim that a waitlist registration is a confirmed appointment. The user must register and check official emails, including spam. The `/waitlists` command is instructional; it does not replace live availability feeds.
+
+## Italy: practical first application setup
+
+Official registration: https://it-tr-appointment.idata.com.tr/en/membership/register . iDATA's [official FAQ](https://it-tr-appointment.idata.com.tr/en/faq) states that every adult must open a separate individual profile; complete captcha, SMS and email verification yourself. For a joint booking, enter the second adult's membership number to add them to the same booking and select a date if shown. Only then pay the booking charge through the official site and preserve the confirmation email. iDATA advises checking regularly for new dates and does not expose a documented open appointment-availability API to this bot. Do not put credentials or passport details in GitHub or Telegram.

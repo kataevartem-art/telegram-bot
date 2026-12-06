@@ -30,6 +30,13 @@ class AntalyaSchengenTests(unittest.TestCase):
         self.assertIn("Дания", bot.WAITLISTS)
         self.assertNotIn("Испания", bot.WAITLISTS)
 
+    def test_italy_links_to_official_registration_portal(self):
+        self.assertEqual(
+            bot.COUNTRY_DATA["Италия"][1],
+            "https://it-tr-appointment.idata.com.tr/en",
+        )
+        self.assertIn("отдельный аккаунт", bot.WAITLISTS["Италия"]["note"])
+
     def test_23_verified_destinations(self):
         self.assertEqual(len(bot.COUNTRY_DATA), 23)
         self.assertEqual(set(bot.COUNTRY_DATA), set(bot.COUNTRY_CENTRES))
