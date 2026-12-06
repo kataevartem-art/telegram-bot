@@ -239,3 +239,23 @@ Once legally enabled, public users will need an individual /register country cas
 ## Applicant-specific appointment date window
 
 After creating a personal case with `/register Италия`, the applicant can specify desired **visa-centre appointment dates, not travel dates** using `/slotwindow YYYY-MM-DD YYYY-MM-DD` (e.g., `/slotwindow 2027-02-01 2027-04-15`). The date window must start today or later and span no more than 365 days. Remove it with `/clearwindow` or delete the entire case with `/cancelapplication`. Preferences are stored per Telegram chat ID in SQLite; authorized feed notifications, if one is later connected, are filtered only when the incoming slot country matches the applicant's case country. No real slot feed is currently connected and the window does not register or book any appointment.
+
+## Existing passport → one-person visa application pilot
+
+This is the **primary objective**. We are NOT opening public/mass passport uploads yet.
+
+The same already-uploaded encrypted passport is used **in place** from the bot's Railway volume; do not ask the pilot user to upload it again while it is still present. New purpose-specific consent is required because the original consent covers testing encrypted storage, not OCR or visa-provider data entry.
+
+In their **own** allowed pilot Telegram account:
+1. `/mycase` — verify the saved encrypted file has not expired; it is automatically purged after seven days.
+2. `/preparepassport` — read the separate RU/TR notice (offline MRZ OCR from the existing file). Does not read or transmit the file until explicit opt-in.
+3. `/consentmrz СОГЛАСЕН` — run **local Tesseract OCR** on bot infrastructure, validate ICAO TD3 passport MRZ check digits, and store the recognized fields as **encrypted JSON** in SQLite on the existing volume. This does not call OpenAI, GitHub, TinyFish, or a cloud OCR provider. No automatic provider account creation or booking occurs.
+4. Bot shows only redacted nationality, surname, passport-number suffix, birth year and expiry year; `/confirmprofile` records applicant's explicit confirmation (the applicant must verify against the actual passport; MRZ is not proof of identity).
+5. `/pilot Италия` (or another **genuine primary** destination in the supported Antalya catalogue) creates/links ONE local application to that passport, displays the relevant official operator and actual progress. Never create 23 unrelated applications or reserve slots for trips that are not planned. `/pilotstatus` shows status without revealing full PII.
+6. `/erasepassport` deletes the encrypted uploaded passport, derived MRZ, and purpose-specific consent; the hourly cleanup also removes derived MRZ after the source file expires or is replaced.
+
+**Operational limits:** The app runs on Railway; local OCR uses Tesseract installed from the Dockerfile and Pillow/pypdfium2 for JPG/PNG/PDF decoding. If the original document is expired, absent, not an ICAO TD3 passport, low-resolution, or OCR checks fail, no fields are stored and a safer manual review is required. **Do not send raw passport bytes or extracted PII into ChatGPT**, TinyFish logs, GitHub, public website, or external provider sites without separate case-specific approval and an officially authorised workflow.
+
+**External providers:** The current pilot only prepares an internal profile/case. iDATA Italy official guide: https://www.idata.com.tr/ita/en/appointment-procedures and https://it-tr-appointment.idata.com.tr/en/faq — an individual personal account, exact matching passport data, CAPTCHA, email/SMS confirmation, visa/travel details and potentially prepayment are required. VFS, Kosmos and BLS have their own user verification and identity procedures. No sanctioned provider booking API has been integrated, so no actual provider account, waitlist entry or confirmed slot can be asserted. Captcha/OTP/biometric/payment steps remain applicant-controlled.
+
+**Notice:** [one-passport-processing-pilot.md](docs/one-passport-processing-pilot.md) supplements the existing privacy notice for the permitted one-person pilot. It is not a mass-intake legal approval.
