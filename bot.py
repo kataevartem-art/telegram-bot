@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import applicant_intake as intake
+import passport_pilot as pilot
 import applicant_cases as cases
 import official_schedule_reminders as bls_reminders
 import visa_ai
@@ -387,6 +388,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📅 /slotwindow — задать подходящие даты подачи.\n"
         "📨 /waitlists — действующие официальные очереди.\n"
         "🗂 /apply — защищённое досье (после настройки оператором).\n"
+        "🛂 /preparepassport — подготовить уже сохранённый паспорт без повторной загрузки.\n"
+        "🧭 /pilot Италия — один заявитель и одно реальное направление.\n"
         "🔎 /countries — все направления.\n"
         "⚠️ Текстовые вопросы GPT передаются в OpenAI. Не пишите паспортные "
         "номера, контакты и платёжные реквизиты в сообщениях.\n"
@@ -409,6 +412,11 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/spainreminders — напоминания BLS (1 и 16 числа)\n"
         "/stopspainreminders — выключить напоминания\n"
         "/apply — подготовить индивидуальное досье\n"
+        "/preparepassport — локально распознать уже загруженный паспорт\n"
+        "/consentmrz СОГЛАСЕН — согласие на отдельную цель распознавания\n"
+        "/confirmprofile — подтвердить результат распознавания\n"
+        "/pilot Италия — рабочий пилот одного направления\n"
+        "/pilotstatus — состояние паспортного пилота\n"
         "/register Италия — зарегистрировать заявку в нашем сервисе\n"
         "/application — номер заявки и статус внешней регистрации\n"
         "/slotwindow ГГГГ-ММ-ДД ГГГГ-ММ-ДД — желаемый период подачи\n"
@@ -661,11 +669,34 @@ async def passport_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.passport_upload(update, context, connection)
 
 
+async def prepare_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.prepare_cmd(update, context, connection)
+
+
+async def consent_passport_mrz(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.consent_mrz_cmd(update, context, connection)
+
+
+async def confirm_passport_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.confirm_cmd(update, context, connection)
+
+
+async def pilot_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.status_cmd(update, context, connection)
+
+
+async def one_person_pilot(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.pilot_cmd(update, context, connection, ALIASES, COUNTRY_DATA)
+
+
 async def mycase(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.mycase(update, context, connection)
 
 
 async def erasepassport(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type != "private":
+        return
+    pilot.purge(connection, update.effective_chat.id)
     await intake.erasepassport(update, context, connection)
 
 
@@ -689,6 +720,7 @@ async def ask_ai(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def cleanup_passports(context: ContextTypes.DEFAULT_TYPE):
     try:
         n = intake.expire_old_documents(connection)
+        pilot.purge_expired(connection)
         if n:
             LOG.info("Purged expired encrypted applicant documents: %s", n)
     except Exception:
@@ -707,6 +739,11 @@ async def configure_commands(app: Application):
         BotCommand("spainreminders", "Напоминания BLS Испания"),
         BotCommand("stopspainreminders", "Отменить напоминания BLS"),
         BotCommand("apply", "Защищённое досье заявителя"),
+        BotCommand("preparepassport", "Распознать сохранённый паспорт локально"),
+        BotCommand("consentmrz", "Согласие на локальное распознавание"),
+        BotCommand("confirmprofile", "Подтвердить распознанный паспорт"),
+        BotCommand("pilot", "Пилот записи по одной реальной стране"),
+        BotCommand("pilotstatus", "Стадия пилота с паспортом"),
         BotCommand("register", "Создать индивидуальную заявку"),
         BotCommand("application", "Состояние моей заявки"),
         BotCommand("slotwindow", "Период желаемой подачи на визу"),
@@ -735,6 +772,7 @@ def main():
         raise SystemExit("TELEGRAM_BOT_TOKEN не задан в Railway Variables")
     init_db()
     intake.init_db(connection)
+    pilot.init_db(connection)
     cases.init_db(connection)
     bls_reminders.init_db(connection)
     # Restore owner notifications if Railway uses temporary disk storage.
@@ -756,6 +794,10 @@ def main():
         "status": status, "countries": countries,
         "country": choose_country, "centres": centres, "book": book,
         "waitlists": waitlists, "apply": begin_application,
+        "preparepassport": prepare_passport,
+        "consentmrz": consent_passport_mrz,
+        "confirmprofile": confirm_passport_profile,
+        "pilot": one_person_pilot, "pilotstatus": pilot_status,
         "spainreminders": spain_reminders_enable,
         "stopspainreminders": spain_reminders_disable,
         "register": register_application, "application": application_status,
