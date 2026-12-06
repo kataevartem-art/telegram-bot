@@ -5,7 +5,8 @@ register at any embassy or visa operator; no passport or identity data is read.
 """
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 
 APPLICATION_STAGE = "LOCAL_REGISTRATION"
 PUBLIC_NOTICE = "https://visa-slots-antalya-web-production.up.railway.app/privacy"
@@ -24,6 +25,12 @@ def init_db(factory):
                 updated_at TEXT NOT NULL
             )
         """)
+        conn.execute("""CREATE TABLE IF NOT EXISTS visa_slot_windows(
+            chat_id INTEGER PRIMARY KEY,
+            earliest_day TEXT NOT NULL,
+            latest_day TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""")
         conn.execute("""CREATE TABLE IF NOT EXISTS visa_provider_progress(
             chat_id INTEGER PRIMARY KEY,
             account_self_reported_at TEXT,
@@ -170,9 +177,101 @@ async def clear_progress_cmd(update, context, factory):
     )
 
 
+
+
+def get_slot_window(factory, chat_id):
+    with factory() as conn:
+        return conn.execute(
+            "SELECT earliest_day,latest_day FROM visa_slot_windows WHERE chat_id=?",
+            (chat_id,)
+        ).fetchone()
+
+
+def choose_slot_window(factory, chat_id, earliest, latest):
+    with factory() as conn:
+        if not conn.execute(
+            "SELECT 1 FROM visa_applications WHERE chat_id=?", (chat_id,)
+        ).fetchone():
+            return False
+        conn.execute(
+            "INSERT INTO visa_slot_windows(chat_id,earliest_day,latest_day,updated_at)"
+            " VALUES(?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET"
+            " earliest_day=excluded.earliest_day,"
+            " latest_day=excluded.latest_day,updated_at=excluded.updated_at",
+            (chat_id, earliest, latest, datetime.now(timezone.utc).isoformat())
+        )
+    return True
+
+
+def slot_date_allowed(factory, chat_id, slot_country, slot_day):
+    """Apply only the applicant's own case-country date window, if one exists."""
+    row = get_application(factory, chat_id)
+    if not row or row["destination_country"] != slot_country:
+        return True
+    preference = get_slot_window(factory, chat_id)
+    if not preference:
+        return True
+    return preference["earliest_day"] <= slot_day <= preference["latest_day"]
+
+
+async def slotwindow_cmd(update, context, factory):
+    if update.effective_chat.type != "private":
+        return
+    if len(context.args) != 2:
+        await update.effective_message.reply_text(
+            "Выбери диапазон дат ПОДАЧИ В ВИЗОВЫЙ ЦЕНТР (не дат поездки):\n"
+            "/slotwindow 2027-02-01 2027-04-15\n"
+            "Для сброса: /clearwindow.\n"
+            "Даты сохраняются только внутри Visa Slots Antalya и "
+            "не создают запись у оператора."
+        )
+        return
+    try:
+        from_day = date.fromisoformat(context.args[0])
+        to_day = date.fromisoformat(context.args[1])
+    except ValueError:
+        await update.effective_message.reply_text(
+            "Неверный формат. Пример: /slotwindow 2027-02-01 2027-04-15."
+        )
+        return
+    today = datetime.now(ZoneInfo("Europe/Istanbul")).date()
+    if from_day < today or to_day < from_day or (to_day - from_day).days > 365:
+        await update.effective_message.reply_text(
+            "Начальная дата не может быть в прошлом, конечная — раньше начальной; "
+            "максимальный диапазон — 365 дней."
+        )
+        return
+    if not choose_slot_window(factory, update.effective_chat.id,
+                              from_day.isoformat(), to_day.isoformat()):
+        await update.effective_message.reply_text(
+            "Сначала создай заявку: /register Италия."
+        )
+        return
+    await update.effective_message.reply_text(
+        f"✅ Диапазон желаемой ПОДАЧИ: {from_day:%d.%m.%Y} — {to_day:%d.%m.%Y}.\n"
+        "Если появится разрешённый источник настоящих слотов, "
+        "бот не будет присылать уведомления по датам вне этого периода "
+        "для выбранной страны заявки. Источник слотов сейчас не подключён.\n"
+        "Изменить: /slotwindow ДАТА ДАТА · Сброс: /clearwindow."
+    )
+
+
+async def clearwindow_cmd(update, context, factory):
+    if update.effective_chat.type != "private":
+        return
+    with factory() as conn:
+        conn.execute(
+            "DELETE FROM visa_slot_windows WHERE chat_id=?",
+            (update.effective_chat.id,)
+        )
+    await update.effective_message.reply_text(
+        "✅ Фильтр дат подачи удалён. Это не отменяет никакие записи у оператора."
+    )
+
 def cancel(factory, chat_id):
     with factory() as conn:
         conn.execute("DELETE FROM visa_provider_progress WHERE chat_id=?", (chat_id,))
+        conn.execute("DELETE FROM visa_slot_windows WHERE chat_id=?", (chat_id,))
         cur = conn.execute(
             "DELETE FROM visa_applications WHERE chat_id=?", (chat_id,)
         )
@@ -235,6 +334,9 @@ async def application_cmd(update, context, factory, countries):
     country = row["destination_country"]
     url = countries.get(country, ("", ""))[1]
     progress = get_progress(factory, update.effective_chat.id)
+    slot_window = get_slot_window(factory, update.effective_chat.id)
+    window_text = (f"{slot_window['earliest_day']} — {slot_window['latest_day']}"
+                   if slot_window else "не указан")
     account_note = (_reported_status(progress, "account_self_reported_at",
                                     "Аккаунт оператора", "Аккаунт оператора"))
     waitlist_note = (_reported_status(progress, "waitlist_self_reported_at",
@@ -245,12 +347,14 @@ async def application_cmd(update, context, factory, countries):
         f"Страна: {country}\n"
         "📍 Анталья · 👤 1 заявитель\n"
         "✅ Внутренняя регистрация: СОЗДАНА\n"
+        f"📅 Даты желаемой подачи: {window_text}\n"
         f"{account_note}\n"
         f"{waitlist_note}\n"
         "❌ Бронирование: НЕ ВЫПОЛНЕНО\n"
         "📡 Источник свободных мест: НЕ ПОДКЛЮЧЁН\n\n"
         f"Официальный портал: {url}\n"
         "Проверить официальные шаги: /providerprogress\n"
+        "Указать желаемые даты подачи: /slotwindow ГГГГ-ММ-ДД ГГГГ-ММ-ДД\n"
         "Чтобы удалить заявку: /cancelapplication\n"
         "Обращайся в страну реального основного назначения поездки."
     )
