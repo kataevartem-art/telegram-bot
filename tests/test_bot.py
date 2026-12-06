@@ -17,6 +17,19 @@ class AntalyaSchengenTests(unittest.TestCase):
             "booking_url": "https://www.idata.com.tr/ita/en",
         }
 
+    def test_official_waitlists_are_supported(self):
+        for country in ("Германия", "Дания", "Швеция", "Нидерланды", "Чехия", "Италия"):
+            with self.subTest(country=country):
+                self.assertIn(country, bot.COUNTRY_DATA)
+                self.assertIn(country, bot.WAITLISTS)
+                self.assertTrue(bot.WAITLISTS[country]["url"].startswith("https://"))
+                self.assertTrue(bot.WAITLISTS[country]["note"])
+
+    def test_official_waitlists_not_mistaken_for_live_slots(self):
+        self.assertFalse(bot.FEED_URL or "")
+        self.assertIn("Дания", bot.WAITLISTS)
+        self.assertNotIn("Испания", bot.WAITLISTS)
+
     def test_23_verified_destinations(self):
         self.assertEqual(len(bot.COUNTRY_DATA), 23)
         self.assertEqual(set(bot.COUNTRY_DATA), set(bot.COUNTRY_CENTRES))
