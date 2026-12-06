@@ -1,7 +1,7 @@
 name: Python tests
 on:
   push:
-    branches: ["feature/visa-slots-antalya"]
+    branches: ["feature/visa-slots-antalya", "feature/official-appointment-reminders"]
   pull_request:
     branches: [main]
 jobs:
