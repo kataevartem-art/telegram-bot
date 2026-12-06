@@ -1,0 +1,167 @@
+{
+  "updated": "2026-12-06",
+  "disclaimer": "Official portal links only; Antalya office and appointments must be verified per user and provider.",
+  "countries": [
+    {
+      "name": "Австрия",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/aut",
+      "english": "Austria",
+      "flag": "🇦🇹"
+    },
+    {
+      "name": "Бельгия",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/bel",
+      "english": "Belgium",
+      "flag": "🇧🇪"
+    },
+    {
+      "name": "Болгария",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/bgr",
+      "english": "Bulgaria",
+      "flag": "🇧🇬"
+    },
+    {
+      "name": "Хорватия",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/hrv",
+      "english": "Croatia",
+      "flag": "🇭🇷"
+    },
+    {
+      "name": "Чехия",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/cze",
+      "english": "Czechia",
+      "flag": "🇨🇿"
+    },
+    {
+      "name": "Дания",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/dnk",
+      "english": "Denmark",
+      "flag": "🇩🇰"
+    },
+    {
+      "name": "Эстония",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/est",
+      "english": "Estonia",
+      "flag": "🇪🇪"
+    },
+    {
+      "name": "Финляндия",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/fin",
+      "english": "Finland",
+      "flag": "🇫🇮"
+    },
+    {
+      "name": "Германия",
+      "provider": "iDATA",
+      "url": "https://www.idata.com.tr/deutsch/en",
+      "english": "Germany",
+      "flag": "🇩🇪"
+    },
+    {
+      "name": "Греция",
+      "provider": "Kosmos Vize",
+      "url": "https://www.kosmosvize.com.tr/tr-tr/randevual",
+      "english": "Greece",
+      "flag": "🇬🇷"
+    },
+    {
+      "name": "Исландия",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/dnk",
+      "english": "Iceland",
+      "flag": "🇮🇸"
+    },
+    {
+      "name": "Италия",
+      "provider": "iDATA",
+      "url": "https://it-tr-appointment.idata.com.tr/en",
+      "english": "Italy",
+      "flag": "🇮🇹"
+    },
+    {
+      "name": "Латвия",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/lva",
+      "english": "Latvia",
+      "flag": "🇱🇻"
+    },
+    {
+      "name": "Литва",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/ltu",
+      "english": "Lithuania",
+      "flag": "🇱🇹"
+    },
+    {
+      "name": "Люксембург",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/lux",
+      "english": "Luxembourg",
+      "flag": "🇱🇺"
+    },
+    {
+      "name": "Мальта",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/mlt",
+      "english": "Malta",
+      "flag": "🇲🇹"
+    },
+    {
+      "name": "Нидерланды",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/nld",
+      "english": "Netherlands",
+      "flag": "🇳🇱"
+    },
+    {
+      "name": "Норвегия",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/nor",
+      "english": "Norway",
+      "flag": "🇳🇴"
+    },
+    {
+      "name": "Польша",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/pol",
+      "english": "Poland",
+      "flag": "🇵🇱"
+    },
+    {
+      "name": "Словакия",
+      "provider": "BLS International",
+      "url": "https://www.blsslovakiavisa.com/turkey/ankara/",
+      "english": "Slovakia",
+      "flag": "🇸🇰"
+    },
+    {
+      "name": "Словения",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/svn",
+      "english": "Slovenia",
+      "flag": "🇸🇮"
+    },
+    {
+      "name": "Испания",
+      "provider": "BLS International",
+      "url": "https://turkey.blsspainvisa.com/istanbul/english/",
+      "english": "Spain",
+      "flag": "🇪🇸"
+    },
+    {
+      "name": "Швеция",
+      "provider": "VFS Global",
+      "url": "https://visa.vfsglobal.com/tur/en/swe",
+      "english": "Sweden",
+      "flag": "🇸🇪"
+    }
+  ]
+}
