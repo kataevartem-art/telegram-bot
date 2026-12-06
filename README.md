@@ -253,3 +253,18 @@ Private owner-only commands:
 If no case exists, issue `/register <actual main destination country>` and then `/visapilot`. If passport expired, `/visapilot` fails closed. This implementation **does not claim** to finish official registration/booking or extract passport MRZ. For an external booking, a provider-authorised interface and applicant-confirmed destination/phone/email, possible CAPTCHA/OTP and official payment workflow are still needed. First navigate using the user-approved browser session, then obtain official booking reference; only after verification mark BOOKED.
 
 The single-user pilot is separate from the public passport-upload roadmap. No need to send the passport again when the original file is available on the server.
+
+
+## First applicant: local MRZ pilot, not an external booking
+
+The pilot supports the **already stored** encrypted passport. Telegram `/visapilot` checks the encrypted file, the individual case and country; `/pilotconsent СОГЛАСЕН` authorizes the booking-workflow pilot only, without transmitting data to operators. `/pilotstatus` shows truthful availability and registration states.
+
+New, independently consented local-only document extraction:
+- `/mrzcheck` explains the opt-in OCR purpose when consent is missing; owner-only for the configured `PASSPORT_ALLOWED_USER_IDS` pilot list.
+- `/mrzconsent СОГЛАСЕН` records explicit consent for processing the stored document **inside Railway** with local Tesseract. This does not authorise submitting data to third parties.
+- `/mrzcheck` then decrypts that caller's still-unexpired encrypted JPG, PNG or PDF in process memory, uses Tesseract locally, validates ICAO TD3 MRZ check digits and sends only masked result (last two passport characters). No full names, birth dates, passport numbers, original images or OCR result strings are logged or sent to OpenAI/TinyFish.
+- `/mrzreset` revokes separate OCR consent. `/erasepassport` clears original encrypted passport and OCR consent.
+- The original encrypted file is never overwritten, and OCR can fail on poor quality/rotated images. Any future official application must require applicant confirmation of extracted data before submission.
+- Production Dockerfile installs local `tesseract-ocr-eng`, and Python uses Pillow, pytesseract and PyMuPDF. The trial remains **one applicant**. No bulk passport upload or external automatic visa booking is enabled.
+
+As of 2026-12-06, automated inspection of official iDATA Italy appointments using TinyFish reached a Cloudflare security block. No calendar/slot was shown, and no official account or appointment was created. We do not bypass CAPTCHAs, Cloudflare or applicant identity checks.
