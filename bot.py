@@ -38,7 +38,7 @@ COUNTRY_DATA = {
     "Эстония": ("VFS Global", "https://visa.vfsglobal.com/tur/en/est"),
     "Финляндия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/fin"),
     "Германия": ("iDATA", "https://www.idata.com.tr/deutsch/en"),
-    "Греция": ("Kosmos Vize", "https://web01.kosmosvize.com.tr/"),
+    "Греция": ("Kosmos Vize", "https://www.kosmosvize.com.tr/tr-tr/randevual"),
     "Исландия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/dnk"),
     "Италия": ("iDATA", "https://it-tr-appointment.idata.com.tr/en"),
     "Латвия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/lva"),
@@ -126,21 +126,22 @@ WAITLISTS = {
                 "по письму и на сайте VFS.",
     },
     "Италия": {
-        "label": "iDATA: два взрослых аккаунта и групповая запись",
+        "label": "iDATA: отдельная запись для одного заявителя",
         "url": "https://it-tr-appointment.idata.com.tr/en/membership/register",
-        "note": "Каждый взрослый заявитель создаёт отдельный аккаунт. "
-                "Для совместной записи используется регистрационный номер второго "
-                "заявителя. После выбора даты нужно подтвердить и оплатить запись.",
+        "note": "Один взрослый заявитель создаёт личный кабинет и ищет "
+                "индивидуальную запись. Не объединяйте заявки в группу. "
+                "Подтверждение и оплату выполняет сам заявитель.",
     },
 }
 
 async def waitlists(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lines = [
         "📨 ОФИЦИАЛЬНЫЕ ОЧЕРЕДИ И ПРИГЛАШЕНИЯ НА ЗАПИСЬ",
-        "📍 Анталья · 👥 2 заявителя",
+        "📍 Анталья · 👤 Один заявитель на каждый Telegram-аккаунт",
         "",
         "Для нескольких стран доступ к записи организован через "
-        "официальную очередь, а не поиск свободной даты в календаре.",
+        "официальную очередь, а не поиск свободной даты в календаре. "
+        "Каждый заявитель регистрируется самостоятельно.",
         "Зарегистрируйте нужного заявителя через официальный сайт "
         "и проверяйте электронную почту, включая папку «Спам».",
         "",
@@ -165,10 +166,13 @@ async def waitlists(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 APPOINTMENT_NOTES = {
-    "Италия": "Для двух взрослых нужны отдельные личные кабинеты iDATA. "
-               "Внутри записи можно добавить второго человека по его "
-               "регистрационному номеру. Логины, пароли, паспортные данные "
-               "не присылай в Telegram-бота.",
+    "Греция": "Kosmos Vize требует сначала заполнить индивидуальную визовую "
+               "анкету, затем оформлять запись. Выбирай центр Антальи "
+               "в консульском округе Измира; запись без анкеты недоступна. "
+               "Работу сайта и наличие дат проверяй непосредственно у оператора.",
+    "Италия": "Каждый заявитель регистрируется отдельно и оформляет "
+               "одну индивидуальную запись в iDATA. Не создавайте групповую "
+               "заявку. Логины, пароли и паспортные данные не пересылайте в бота.",
     "Испания": "BLS может потребовать распознавание лица. Каждому взрослому нужна отдельная запись.",
     "Дания": "Для некоторых типов виз действует очередь VFS; проверь условия перед записью.",
     "Германия": "Для некоторых категорий запись через очередь iDATA.",
@@ -187,6 +191,8 @@ def ids_from_env(*names):
     return found
 
 OWNER_IDS = ids_from_env("OWNER_IDS", "ALLOWED_USER_IDS")
+# Optional extra chat IDs restore non-owner subscribers on ephemeral Railway restarts.
+SUBSCRIBER_IDS = ids_from_env("SUBSCRIBER_IDS")
 
 def connection():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
@@ -249,7 +255,7 @@ def safe_booking_url(url, country):
     return fallback
 
 def normalise_slot(item):
-    """Only accept feed entries explicitly attesting 2 adjacent appointments."""
+    """Accept verified availability for at least one individual applicant."""
     if not isinstance(item, dict):
         return None
     country = ALIASES.get(str(item.get("country", "")).casefold().strip())
@@ -258,7 +264,12 @@ def normalise_slot(item):
     city = CITY_ALIASES.get(str(item.get("city", "")).casefold().strip())
     if city not in COUNTRY_CENTRES[country]:
         return None
-    if item.get("pair_available") is not True:
+    count = item.get("available_count")
+    count_valid = type(count) is int and count >= 1
+    # Also support a single-appointment boolean and legacy group feeds.
+    # Do not mistake an absent flag, a string or bool-as-integer for availability.
+    if not (item.get("available") is True or count_valid
+            or item.get("pair_available") is True):
         return None
     day, clock = str(item.get("date", "")), str(item.get("time", ""))
     try:
@@ -275,7 +286,8 @@ def normalise_slot(item):
     ).hexdigest()
     return {
         "country": country, "city": city, "day": day, "time": clock,
-        "url": booking_url, "provider": provider, "key": unique
+        "url": booking_url, "provider": provider, "key": unique,
+        "available_count": count if count_valid else None
     }
 
 async def fetch_slots():
@@ -323,11 +335,14 @@ async def run_check(app):
                 msg = (
                     "🔔 ИСТОЧНИК СООБЩИЛ О СВОБОДНОЙ ЗАПИСИ\n"
                     f"🌍 {slot['country']} — {slot['provider']}\n"
-                    f"📍 {slot['city']} · 👥 2 человека\n"
-                    f"📅 {slot['day']} · 🕐 {slot['time']} (Турция)\n\n"
-                    "Это предварительный сигнал, а не подтверждённая бронь. "
-                    "Наличие проверяется на сайте оператора. "
-                    "Проверки лица, CAPTCHA и оплату проходит сам заявитель."
+                    f"📍 {slot['city']} · 👤 Индивидуальная запись\n"
+                    f"📅 {slot['day']} · 🕐 {slot['time']} (Турция)\n"
+                    + (f"Источник показывает мест: {slot['available_count']}\n"
+                       if slot["available_count"] is not None else "")
+                    + "\nЭто предварительный сигнал, НЕ бронь. "
+                    "Каждый подписчик записывается самостоятельно: одно место "
+                    "может достаться только одному человеку. Личные проверки "
+                    "и оплату выполняет сам заявитель."
                 )
                 button = InlineKeyboardMarkup([[
                     InlineKeyboardButton("Перейти к официальной записи", url=slot["url"])
@@ -343,7 +358,7 @@ async def run_check(app):
                         "VALUES(?,?,?)", (chat, slot["key"], now)
                     )
                 sent += 1
-        _last["result"] = f"Получено слотов на двоих: {len(slots)}; новых уведомлений: {sent}"
+        _last["result"] = f"Получено вариантов индивидуальной записи: {len(slots)}; уведомлений: {sent}"
         return _last["result"]
 
 async def job(context: ContextTypes.DEFAULT_TYPE):
@@ -354,18 +369,20 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "🇪🇺 Visa Slots Antalya\n\n"
         "✅ Подписка включена.\n"
-        "📍 Только Анталья · 👥 2 заявителя\n"
+        "📍 Только Анталья · 👤 1 заявитель на аккаунт\n"
+        "📱 Каждый человек нажимает /start со своего Telegram-аккаунта.\n"
         f"🌍 {len(COUNTRY_DATA)} направления Шенгена с подтверждённым пунктом подачи.\n\n"
         "🗓 /book — открыть официальную запись по любой стране.\n"
         "📨 /waitlists — действующие официальные очереди.\n"
         "🔎 /countries — все направления.\n"
-        "⚠️ Автоматическое определение реальных свободных дат ЕЩЁ НЕ ПОДКЛЮЧЕНО. "
-        "Бот не бронирует и не обходит проверки сайтов."
+        "⚠️ Данные о свободных датах ЕЩЁ НЕ ПОДКЛЮЧЕНЫ. "
+        "Бот не регистрирует в очередях, не бронирует "
+        "и не обходит проверки сайтов."
     )
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "/start — включить уведомления\n"
+        "/start — индивидуальная подписка с отдельного аккаунта\n"
         "/stop — отключить уведомления\n"
         "/status — состояние мониторинга\n"
         "/countries — список стран Шенгена с подачей в Анталье\n"
@@ -390,7 +407,7 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if country not in COUNTRY_DATA and country != "Все":
         country = "Все"
     await update.message.reply_text(
-        f"📍 Анталья · 👥 2 человека · 🌍 {len(COUNTRY_DATA)} направлений\n"
+        f"📍 Анталья · 👤 1 заявитель · 🌍 {len(COUNTRY_DATA)} направлений\n"
         f"🔔 Подписка: {'включена' if sub and sub['enabled'] else 'выключена'}\n"
         f"Страна: {country}\n"
         f"📡 Источник реальных слотов: {'подключён' if FEED_URL else 'НЕ ПОДКЛЮЧЁН'}\n"
@@ -425,7 +442,7 @@ async def choose_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.execute("UPDATE subscriptions SET country=? WHERE chat_id=?",
                      (country, update.effective_chat.id))
     await update.message.reply_text(
-        f"✅ Фильтр уведомлений: {country}. Только Анталья · 2 заявителя.\n"
+        f"✅ Личный фильтр: {country}. Анталья · 1 заявитель.\n"
         "Открой официальную запись: /book"
     )
 
@@ -456,7 +473,7 @@ async def book(update: Update, context: ContextTypes.DEFAULT_TYPE):
         provider, url = COUNTRY_DATA[country]
         caveat = APPOINTMENT_NOTES.get(country, "")
         await update.message.reply_text(
-            f"🌍 {country} · 📍 Анталья · 👥 2 заявителя\n"
+            f"🌍 {country} · 📍 Анталья · 👤 1 заявитель\n"
             f"Оператор: {provider}\n"
             "Нажми ниже, чтобы перейти на официальный сайт и проверить запись.\n"
             "Бот НЕ забронировал время. Подтверждение личности, регистрацию "
@@ -480,7 +497,8 @@ async def book(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "Кнопки ведут на официальные сайты визовых операторов, "
         "где можно проверить доступность и оформить запись.\n\n"
         "⚠️ Это не автоматическая бронь и не подтверждение наличия слотов. "
-        "Для двух взрослых может потребоваться две записи. "
+        "Каждый человек оформляет отдельную запись со своего аккаунта. "
+        "Одно свободное место не означает две записи. "
         "Выбирай страну реальной основной поездки.",
         reply_markup=InlineKeyboardMarkup(keyboard),
     )
@@ -517,7 +535,7 @@ async def testalert(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await update.message.reply_text(
         "🧪 ТЕСТОВОЕ УВЕДОМЛЕНИЕ — НЕ РЕАЛЬНЫЙ СЛОТ.\n"
-        "🇪🇺 Анталья · 2 человека\n✅ Telegram-уведомления работают."
+        "🇪🇺 Анталья · 1 заявитель на аккаунт\n✅ Telegram-уведомления работают."
     )
 
 async def grantadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -578,10 +596,10 @@ def main():
             f"UPDATE subscriptions SET country='Все' WHERE country NOT IN ({placeholders})",
             valid_countries,
         )
-        for owner_id in OWNER_IDS:
+        for chat_id in OWNER_IDS | SUBSCRIBER_IDS:
             conn.execute(
                 "INSERT OR IGNORE INTO subscriptions(chat_id,country,enabled) "
-                "VALUES(?,'Все',1)", (owner_id,)
+                "VALUES(?,'Все',1)", (chat_id,)
             )
     app = Application.builder().token(TOKEN).post_init(configure_commands).build()
     commands = {
