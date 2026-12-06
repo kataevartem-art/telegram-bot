@@ -4,7 +4,6 @@ OFF by default: no passport is downloaded unless a privacy notice, lawful
 controller, storage volume, encryption key and explicit user consent exist.
 This module does NOT OCR passports, fill provider forms or book appointments.
 """
-import asyncio
 import logging
 import shutil
 import os
@@ -24,7 +23,6 @@ CONSENT_VERSION = "2026-12-06-v1"
 PUBLIC_CONSENT_VERSION = "2026-12-06-public-v1"
 MAX_PUBLIC_DOCUMENTS = 75
 MIN_FREE_BYTES = 100 * 1024 * 1024
-_UPLOAD_LOCK = asyncio.Lock()
 
 
 def _utcnow():
@@ -128,6 +126,25 @@ def has_consent(factory, chat_id):
             "SELECT version FROM passport_consents WHERE chat_id=?", (chat_id,)
         ).fetchone()
     return bool(row and row["version"] == consent_version(chat_id))
+
+
+def capacity_ready(factory, chat_id):
+    """Bound the number of stored documents and preserve emergency disk space."""
+    cfg = config()
+    try:
+        free = shutil.disk_usage(cfg["mount"]).free
+    except OSError:
+        return False, "Не удалось проверить свободное место на диске."
+    if free < MIN_FREE_BYTES + MAX_DOCUMENT_SIZE * 2:
+        return False, "Временно нет свободного места в защищённом хранилище."
+    with factory() as conn:
+        existing = conn.execute(
+            "SELECT 1 FROM encrypted_passports WHERE chat_id=?", (chat_id,)
+        ).fetchone()
+        count = conn.execute("SELECT COUNT(*) FROM encrypted_passports").fetchone()[0]
+    if not existing and count >= MAX_PUBLIC_DOCUMENTS:
+        return False, "Хранилище заполнено. Администратор должен расширить ёмкость."
+    return True, ""
 
 
 def passport_record(factory, chat_id):
@@ -261,6 +278,12 @@ async def passport_upload(update, context, factory):
         await update.effective_message.reply_text(
             "Паспорт НЕ скачан и НЕ сохранён. Сначала прочитай /apply и "
             "предоставь явное согласие через /consent СОГЛАСЕН."
+        )
+        return
+    can_store, limit_reason = capacity_ready(factory, chat_id)
+    if not can_store:
+        await update.effective_message.reply_text(
+            "Паспорт НЕ скачан и НЕ сохранён. " + limit_reason
         )
         return
     msg = update.effective_message
