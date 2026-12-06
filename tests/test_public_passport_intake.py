@@ -133,7 +133,7 @@ class PublicPassportIntakeTests(unittest.IsolatedAsyncioTestCase):
         await intake.passport_upload(self.update, self.context, bot.connection)
         self.bot.get_file.assert_not_awaited()
 
-    async def test_erasing_passport_clears_rate_limit(self):
+    async def test_erasing_passport_keeps_short_anti_abuse_limit(self):
         self.enable_public_for_test()
         cases.register(bot.connection, 70002, "Греция")
         self.context.args = ["СОГЛАСЕН", "СВОЙ", "18+"]
@@ -144,7 +144,7 @@ class PublicPassportIntakeTests(unittest.IsolatedAsyncioTestCase):
             attempts = conn.execute(
                 "SELECT COUNT(*) FROM passport_upload_attempts WHERE chat_id=70002"
             ).fetchone()[0]
-        self.assertEqual(attempts, 0)
+        self.assertEqual(attempts, 1)
         self.assertFalse(intake.has_consent(bot.connection, 70002, "public"))
 
 
