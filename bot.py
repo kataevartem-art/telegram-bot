@@ -187,6 +187,8 @@ def ids_from_env(*names):
     return found
 
 OWNER_IDS = ids_from_env("OWNER_IDS", "ALLOWED_USER_IDS")
+# Optional extra chat IDs restore non-owner subscribers on ephemeral Railway restarts.
+SUBSCRIBER_IDS = ids_from_env("SUBSCRIBER_IDS")
 
 def connection():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
@@ -590,10 +592,10 @@ def main():
             f"UPDATE subscriptions SET country='Все' WHERE country NOT IN ({placeholders})",
             valid_countries,
         )
-        for owner_id in OWNER_IDS:
+        for chat_id in OWNER_IDS | SUBSCRIBER_IDS:
             conn.execute(
                 "INSERT OR IGNORE INTO subscriptions(chat_id,country,enabled) "
-                "VALUES(?,'Все',1)", (owner_id,)
+                "VALUES(?,'Все',1)", (chat_id,)
             )
     app = Application.builder().token(TOKEN).post_init(configure_commands).build()
     commands = {
