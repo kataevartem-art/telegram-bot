@@ -1,7 +1,7 @@
 name: Python tests
 on:
   push:
-    branches: ["feature/visa-slots-antalya", "feature/official-appointment-reminders", "feature/waitlist-guidance-2026", "feature/italy-direct-appointment-2026"]
+    branches: ["feature/visa-slots-antalya", "feature/official-appointment-reminders", "feature/waitlist-guidance-2026", "feature/italy-direct-appointment-2026", "feature/production-safe-public-intake-and-reminders"]
   pull_request:
     branches: [main]
 jobs:
@@ -13,5 +13,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - run: python -m compileall -q bot.py tests
+      - run: python -m compileall -q bot.py applicant_intake.py applicant_cases.py visa_ai.py official_schedule_reminders.py website tests
       - run: python -m unittest discover -s tests -v
