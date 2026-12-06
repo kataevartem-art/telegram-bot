@@ -380,6 +380,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🇪🇸 /spainreminders — напоминания о плановых публикациях BLS.\n"
         "🤖 /ask Вопрос — GPT-консультант по визам.\n"
         "📝 /register Италия — создать индивидуальную заявку в сервисе.\n"
+        "🧾 /providerprogress — ручные отметки регистрации у оператора.\n"
         "📋 /application — посмотреть заявку и статус записи.\n"
         "📨 /waitlists — действующие официальные очереди.\n"
         "🗂 /apply — защищённое досье (после настройки оператором).\n"
@@ -407,6 +408,10 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/apply — подготовить индивидуальное досье\n"
         "/register Италия — зарегистрировать заявку в нашем сервисе\n"
         "/application — номер заявки и статус внешней регистрации\n"
+        "/providerprogress — этапы личной регистрации и официальной очереди\n"
+        "/accountdone — отметить созданный тобой аккаунт оператора\n"
+        "/waitlistdone — отметить твоё вступление в официальную очередь\n"
+        "/clearprogress — удалить личные отметки об этих этапах\n"
         "/cancelapplication — удалить заявку из сервиса\n"
         "/mycase — статус и срок хранения паспорта\n"
         "/erasepassport — удалить паспорт и согласие\n"
@@ -596,6 +601,22 @@ async def cancel_application(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await cases.cancel_cmd(update, context, connection)
 
 
+async def external_provider_progress(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.provider_progress_cmd(update, context, connection, COUNTRY_DATA)
+
+
+async def report_provider_account(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.mark_progress_cmd(update, context, connection, "account")
+
+
+async def report_provider_waitlist(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.mark_progress_cmd(update, context, connection, "waitlist")
+
+
+async def clear_provider_progress(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.clear_progress_cmd(update, context, connection)
+
+
 async def spain_reminders_enable(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await bls_reminders.enable(update, context, connection)
 
@@ -675,6 +696,10 @@ async def configure_commands(app: Application):
         BotCommand("apply", "Защищённое досье заявителя"),
         BotCommand("register", "Создать индивидуальную заявку"),
         BotCommand("application", "Состояние моей заявки"),
+        BotCommand("providerprogress", "Мои этапы у визового оператора"),
+        BotCommand("accountdone", "Я сам зарегистрировался у оператора"),
+        BotCommand("waitlistdone", "Я сам вступил в официальную очередь"),
+        BotCommand("clearprogress", "Сбросить мои отметки"),
         BotCommand("cancelapplication", "Удалить заявку"),
         BotCommand("mycase", "Состояние досье"),
         BotCommand("erasepassport", "Удалить данные паспорта"),
@@ -719,6 +744,10 @@ def main():
         "spainreminders": spain_reminders_enable,
         "stopspainreminders": spain_reminders_disable,
         "register": register_application, "application": application_status,
+        "providerprogress": external_provider_progress,
+        "accountdone": report_provider_account,
+        "waitlistdone": report_provider_waitlist,
+        "clearprogress": clear_provider_progress,
         "cancelapplication": cancel_application,
         "consent": accept_privacy, "mycase": mycase,
         "erasepassport": erasepassport,
