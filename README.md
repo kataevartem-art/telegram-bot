@@ -1,86 +1,84 @@
-# Visa Slots Antalya — Telegram bot
+# Visa Slots Antalya — 23 Schengen destinations
 
-Bot: https://t.me/Visaslotsalertbot
+Telegram bot: https://t.me/Visaslotsalertbot
 
-A Russian-language Telegram bot for appointment **notifications for 2 applicants in Antalya, Türkiye**. The code supports subscribing, choosing a country, administrator assignment, test alerts, de-duplication, and a configurable authorised HTTPS JSON slot feed.
+Coverage: 23 Schengen destinations with official application-submission points in Antalya (Türkiye), for 2 adult applicants.
 
-**Important: this project does not currently obtain live appointments from BLS, iDATA, VFS, or consulates.** It **does not book appointments**, bypass face checks, CAPTCHA, login, or other protections. Real alerts only start when a trustworthy, permitted data source is connected via `SLOTS_FEED_URL`. Never represent test alerts as real.
+**Important:** Official centres and links are configured, but NO live availability feed is connected, and the bot does NOT book appointments. Bookings must be completed on official visa provider websites. The Telegram bot's /book command provides quick buttons to open these booking sites.
 
-## What users can do
+## Supported countries
 
-- `/start` — subscribe to alerts for 2 applicants
-- `/status` — see whether real monitoring is configured
-- `/countries` — see currently prepared country filters
-- `/country Все` or `/country Италия` — choose alerts
-- `/links` — official informational/booking websites
-- `/check` — manually check configured authorised feed
-- `/id` — show Telegram numeric user ID
-- `/stop` — turn off alerts
-- `/testalert` — admin-only message explicitly marked as test
-- `/grantadmin 123456789` / `/revokeadmin 123456789` — owner only
-
-The prepared filters are **Spain, Italy, Netherlands, Slovakia**. They are *not* a guarantee that any country currently offers local submission in Antalya or that appointments are open. Check the consular jurisdiction and applicant eligibility for each country. Apply through the country that is the **main destination** of the actual itinerary.
-
-## Railway deployment
-
-This GitHub repository is connected to a Railway service. After the changes are merged into `main`, Railway may deploy automatically.
-
-In **Railway → telegram-bot → Variables**:
-
-| Variable | Required | Example / purpose |
+| Country | Provider | Official portal |
 | --- | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | yes | New token from @BotFather, **secret** |
-| `OWNER_IDS` | recommended | Numeric Telegram ID from `/id`, e.g. `123456789` |
-| `SLOTS_FEED_URL` | only for live alerts | Trustworthy, authorised HTTPS endpoint |
-| `SLOTS_FEED_BEARER` | optional | Bearer token to access the feed, **secret** |
-| `CHECK_EVERY_SECONDS` | optional | `300`, minimum 60 |
-| `DB_PATH` | optional | `/data/visa_slots.sqlite3` with a Railway volume mounted at `/data` |
-| `LOG_LEVEL` | optional | `INFO` |
+| Austria | VFS Global | https://visa.vfsglobal.com/tur/en/aut |
+| Belgium | VFS Global | https://visa.vfsglobal.com/tur/en/bel |
+| Bulgaria | VFS Global | https://visa.vfsglobal.com/tur/en/bgr |
+| Croatia | VFS Global | https://visa.vfsglobal.com/tur/en/hrv |
+| Czechia | VFS Global | https://visa.vfsglobal.com/tur/en/cze |
+| Denmark | VFS Global | https://visa.vfsglobal.com/tur/en/dnk |
+| Estonia | VFS Global | https://visa.vfsglobal.com/tur/en/est |
+| Finland | VFS Global | https://visa.vfsglobal.com/tur/en/fin |
+| Germany | iDATA | https://www.idata.com.tr/deutsch/en |
+| Greece | Kosmos Vize | https://web01.kosmosvize.com.tr/ |
+| Iceland (via Denmark) | VFS Global | https://visa.vfsglobal.com/tur/en/dnk |
+| Italy | iDATA | https://www.idata.com.tr/ita/en |
+| Latvia | VFS Global | https://visa.vfsglobal.com/tur/en/lva |
+| Lithuania | VFS Global | https://visa.vfsglobal.com/tur/en/ltu |
+| Luxembourg | VFS Global | https://visa.vfsglobal.com/tur/en/lux |
+| Malta | VFS Global | https://visa.vfsglobal.com/tur/en/mlt |
+| Netherlands | VFS Global | https://visa.vfsglobal.com/tur/en/nld |
+| Norway | VFS Global | https://visa.vfsglobal.com/tur/en/nor |
+| Poland | VFS Global | https://visa.vfsglobal.com/tur/en/pol |
+| Slovakia | BLS International | https://www.blsslovakiavisa.com/turkey/ankara/ |
+| Slovenia | VFS Global | https://visa.vfsglobal.com/tur/en/svn |
+| Spain | BLS International | https://turkey.blsspainvisa.com/istanbul/english/ |
+| Sweden | VFS Global | https://visa.vfsglobal.com/tur/en/swe |
 
-Do **not** place tokens, passwords, passport details or personal data in GitHub. The old AI-chat variables `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` are unused by this implementation and can be removed from Railway if they are no longer needed.
+Key official sources checked December 6, 2026:
+- Official EU delegation operator list: https://www.eeas.europa.eu/delegations/t%C3%BCrkiye/visa_en
+- Italy and Germany offices: https://www.idata.com.tr/en/about
+- Finland consular office list: https://finlandabroad.fi/web/tur/where-to-apply-for-a-visa-
+- Netherlands government: https://www.netherlandsworldwide.nl/visa-the-netherlands/schengen-visa/apply-turkiye
+- Denmark and Iceland via Antalya VFS: https://um.dk/tyrkiet/en/travel-and-residence/How-to-apply-for-a-visa
+- Belgium official VFS: https://visa.vfsglobal.com/tur/en/bel/attend-centre
+- Czechia official VFS: https://visa.vfsglobal.com/tur/en/cze/attend-centre
+- Spain official BLS: https://turkey.blsspainvisa.com/istanbul/english/
+- Slovakia consulate: https://www.mzv.sk/uk/web/gkistanbul-en/visa-and-services/visa-information/applying-in-turkey
+- Greece Kosmos official: https://web03.kosmosvize.com.tr/tr-tr/anket-formu
+- Luxembourg embassy: https://ankara.mae.lu/en/service_citoyens/visa-to-luxembourg.html
+- Slovenia VFS: https://visa.vfsglobal.com/tur/tr/svn/attend-centre
 
-**Persistent data:** SQLite stores subscriptions, admins, and previously delivered alerts. Without a mounted Railway volume, redeployments may erase this database. To persist it, add a Railway volume and set `DB_PATH` to a file under its mount path. A single instance of this bot should poll the Telegram token at a time.
+France and Switzerland were not added because official sources checked did not list an Antalya application option. Hungary, Portugal and Romania likewise do not have a confirmed local intake route. Availability, consular jurisdiction, residence eligibility and specific visa category must be checked before booking.
 
-## Authorised data feed
+## What works today
 
-Configure a permitted endpoint that returns:
+- /start — subscribe for Antalya, 2 applicants, all 23 countries.
+- /status — whether live monitoring is configured.
+- /countries — the supported destinations.
+- /book — menu of all 23 countries with official booking links.
+- /book Италия — booking link for one selected country.
+- /country Все — select all 23 for notifications, or choose one country.
+- /centres — Antalya application centres.
+- /links — text list of official links.
+- /check — check the authorised feed ONLY if connected.
+- /testalert — administrator-only test notification, explicitly not real.
+- /id, /stop, /help — additional commands.
+- /grantadmin ID, /revokeadmin ID — owner-only access.
 
-```json
-{
-  "slots": [
-    {
-      "country": "Italy",
-      "city": "Antalya",
-      "date": "2099-01-15",
-      "time": "10:30",
-      "pair_available": true,
-      "booking_url": "https://www.idata.com.tr/"
-    }
-  ]
-}
-```
+A visa application must target the country of the REAL main destination of the planned trip (EU Visa Code). A free appointment somewhere else is NOT a legitimate reason to submit a false itinerary.
 
-The sample is **fictional**, not a real availability claim. The upstream feed must attest explicitly that **two appointments** are available. Only future dates, supported countries, and Antalya entries are considered. User-visible messages state that live availability requires confirmation on the official booking website.
+Denmark uses an appointment waitlist as of November 17, 2026 (https://um.dk/tyrkiet/en/travel-and-residence/information-about-the-waiting-list). Some German categories also use a queue. Spain requires facial liveness verification and separate individual appointments for adults. Slovakia has additional tourist visa appointment restrictions for certain third-country nationals. No credential, CAPTCHA or facial check is bypassed.
 
-Official entry points:
-- Spain: https://turkey.blsspainvisa.com/
-- Italy: https://www.idata.com.tr/
-- Netherlands: https://visa.vfsglobal.com/
-- Slovakia: https://www.mzv.sk/
+## Hosting in Railway
 
-## Local development
+https://railway.com/dashboard → telegram-bot → Variables.
 
-Requires Python 3.11 or later.
+Environment variables: TELEGRAM_BOT_TOKEN (required secret), OWNER_IDS (numeric Telegram user ID), SLOTS_FEED_URL (optional, authorised HTTPS JSON endpoint), SLOTS_FEED_BEARER (optional secret), CHECK_EVERY_SECONDS (default 300), DB_PATH (SQLite storage; attach a Railway volume to persist state).
 
-```sh
-python -m pip install -r requirements.txt
-export TELEGRAM_BOT_TOKEN='YOUR_NEW_SECRET_TOKEN'
-export OWNER_IDS='YOUR_NUMERIC_TELEGRAM_ID'
-python bot.py
-```
+Never put real Telegram tokens or credentials in public GitHub. Previous template OPENAI_API_KEY and AI chat settings are not used here.
 
-Do not start the same token simultaneously on Railway and locally: Telegram long polling cannot be shared between two instances. Run unit tests without a Telegram token:
+## Live slot feed limitation
 
-```sh
-python -m unittest discover -s tests
-```
+Without SLOTS_FEED_URL, the app is not querying actual visa appointment inventories. There is currently no officially approved slot feed connected. The bot can send genuine new-slot alerts ONLY when a trusted authorised external provider supplies an HTTPS JSON object with a slots array. Each item must contain country, city=Antalya, date (YYYY-MM-DD), time (HH:MM), pair_available=true, and an official booking_url. pair_available=true must attest availability for two applicants. Alerts are preliminary; the official portal decides whether the appointments are still bookable. The bot itself cannot reserve an appointment.
+
+To test: python -m pip install -r requirements.txt && python -m unittest discover -s tests -v
