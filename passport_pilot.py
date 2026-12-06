@@ -99,6 +99,7 @@ def parse_td3(lines):
 def _ocr_lines(raw):
     """Run local Tesseract only. Keep bytes and recognized text in process memory."""
     from PIL import Image, ImageOps, UnidentifiedImageError
+    Image.MAX_IMAGE_PIXELS = 20_000_000
     import pytesseract
 
     def scan_img(img):
