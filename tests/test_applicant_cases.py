@@ -78,7 +78,7 @@ class ApplicantCaseTests(unittest.IsolatedAsyncioTestCase):
         )
         message = self.message.reply_text.call_args.args[0]
         self.assertIn("Бронирование: НЕ ВЫПОЛНЕНО", message)
-        self.assertIn("Официальная очередь: НЕ ПОДКЛЮЧЕНА", message)
+        self.assertIn("Официальная очередь: НЕТ ПОДТВЕРЖДЕНИЯ", message)
         self.assertIn("https://it-tr-appointment.idata.com.tr/en", message)
 
     async def test_cancellation_deletes_only_own_case(self):
@@ -88,6 +88,41 @@ class ApplicantCaseTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(cases.get_application(bot.connection, 10101))
         self.assertIsNotNone(cases.get_application(bot.connection, 20202))
         self.assertIn("удалена", self.message.reply_text.call_args.args[0])
+
+    async def test_external_progress_is_self_reported_and_not_verified(self):
+        cases.register(bot.connection, 10101, "Италия")
+        await cases.mark_progress_cmd(self.update, self.context, bot.connection, "account")
+        self.assertIn("ИСКЛЮЧИТЕЛЬНО С ТВОИХ СЛОВ",
+                      self.message.reply_text.call_args.args[0])
+        progress = cases.get_progress(bot.connection, 10101)
+        self.assertIsNotNone(progress["account_self_reported_at"])
+        self.assertIsNone(progress["waitlist_self_reported_at"])
+
+        await cases.mark_progress_cmd(self.update, self.context, bot.connection, "waitlist")
+        await cases.application_cmd(self.update, self.context, bot.connection, bot.COUNTRY_DATA)
+        body = self.message.reply_text.call_args.args[0]
+        self.assertIn("НЕ ПРОВЕРЕНО", body)
+        self.assertIn("Бронирование: НЕ ВЫПОЛНЕНО", body)
+        await cases.provider_progress_cmd(self.update, self.context, bot.connection, bot.COUNTRY_DATA)
+        self.assertIn("Никакие пароли", self.message.reply_text.call_args.args[0])
+
+    async def test_user_progress_is_isolated_and_deleted_with_case(self):
+        cases.register(bot.connection, 10101, "Италия")
+        cases.register(bot.connection, 20202, "Греция")
+        self.assertTrue(cases.mark_progress(bot.connection, 10101, "account"))
+        self.assertFalse(cases.mark_progress(bot.connection, 30303, "account"))
+        self.assertIsNone(cases.get_progress(bot.connection, 20202))
+        self.assertTrue(cases.get_progress(bot.connection, 10101)["account_self_reported_at"])
+        cases.cancel(bot.connection, 10101)
+        self.assertIsNone(cases.get_progress(bot.connection, 10101))
+        self.assertIsNotNone(cases.get_application(bot.connection, 20202))
+
+    async def test_clearprogress_does_not_change_application_or_bookings(self):
+        cases.register(bot.connection, 10101, "Испания")
+        cases.mark_progress(bot.connection, 10101, "waitlist")
+        await cases.clear_progress_cmd(self.update, self.context, bot.connection)
+        self.assertIsNone(cases.get_progress(bot.connection, 10101))
+        self.assertEqual(cases.get_application(bot.connection, 10101)["destination_country"], "Испания")
 
     async def test_group_cannot_register(self):
         self.update.effective_chat.type = "group"

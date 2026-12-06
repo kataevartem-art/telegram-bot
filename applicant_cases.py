@@ -24,6 +24,11 @@ def init_db(factory):
                 updated_at TEXT NOT NULL
             )
         """)
+        conn.execute("""CREATE TABLE IF NOT EXISTS visa_provider_progress(
+            chat_id INTEGER PRIMARY KEY,
+            account_self_reported_at TEXT,
+            waitlist_self_reported_at TEXT
+        )""")
 
 
 def get_application(factory, chat_id):
@@ -57,8 +62,117 @@ def register(factory, chat_id, country):
     return record, True
 
 
+def get_progress(factory, chat_id):
+    with factory() as conn:
+        return conn.execute(
+            "SELECT account_self_reported_at,waitlist_self_reported_at "
+            "FROM visa_provider_progress WHERE chat_id=?", (chat_id,)
+        ).fetchone()
+
+
+def mark_progress(factory, chat_id, step):
+    if step not in ("account", "waitlist"):
+        raise ValueError("Unsupported self-reported provider step")
+    now = datetime.now(timezone.utc).isoformat()
+    with factory() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM visa_applications WHERE chat_id=?", (chat_id,)
+        ).fetchone()
+        if not exists:
+            return False
+        column = ("account_self_reported_at" if step == "account"
+                  else "waitlist_self_reported_at")
+        conn.execute(
+            "INSERT OR IGNORE INTO visa_provider_progress(chat_id) VALUES(?)",
+            (chat_id,)
+        )
+        conn.execute(
+            f"UPDATE visa_provider_progress SET {column}=? WHERE chat_id=?",
+            (now, chat_id)
+        )
+    return True
+
+
+def clear_progress(factory, chat_id):
+    with factory() as conn:
+        return conn.execute(
+            "DELETE FROM visa_provider_progress WHERE chat_id=?", (chat_id,)
+        ).rowcount > 0
+
+
+def _reported_status(progress, key, yes, no):
+    if progress and progress[key]:
+        return f"🟡 {yes}: ПОЛЬЗОВАТЕЛЬ СООБЩИЛ; НЕ ПРОВЕРЕНО"
+    return f"⚪ {no}: НЕТ ПОДТВЕРЖДЕНИЯ"
+
+
+async def provider_progress_cmd(update, context, factory, countries):
+    if update.effective_chat.type != "private":
+        return
+    record = get_application(factory, update.effective_chat.id)
+    if not record:
+        await update.effective_message.reply_text(
+            "Создай индивидуальную заявку: /register Италия."
+        )
+        return
+    progress = get_progress(factory, update.effective_chat.id)
+    country = record["destination_country"]
+    provider, official_url = countries[country]
+    await update.effective_message.reply_text(
+        f"🧾 ОФИЦИАЛЬНЫЕ ЭТАПЫ — {country} ({provider})\n"
+        f"Заявка Visa Slots Antalya: {record['application_id']}\n\n"
+        + _reported_status(progress, "account_self_reported_at",
+                           "Личный аккаунт у оператора", "Личный аккаунт у оператора")
+        + "\n"
+        + _reported_status(progress, "waitlist_self_reported_at",
+                           "Официальная очередь", "Официальная очередь")
+        + "\n"
+        "❌ Бронирование через бота: НЕ ПОДКЛЮЧЕНО\n"
+        "📡 Источник живых мест: НЕ ПОДКЛЮЧЁН\n\n"
+        "1) Открой официальный портал: " + official_url + "\n"
+        "2) Пройди регистрацию, проверки личности и встань в очередь, "
+        "если она предусмотрена конкретным оператором.\n"
+        "3) Если САМ создал аккаунт, отметь /accountdone. "
+        "Если САМ встал в официальную очередь, отметь /waitlistdone.\n"
+        "Сбросить отметки: /clearprogress.\n\n"
+        "⚠️ Отметки записываются только С ТВОИХ СЛОВ и не доказывают "
+        "регистрацию или бронь у оператора. Никакие пароли, номера "
+        "паспортов, SMS-коды и подтверждения сюда присылать не нужно."
+    )
+
+
+async def mark_progress_cmd(update, context, factory, step):
+    if update.effective_chat.type != "private":
+        return
+    ok = mark_progress(factory, update.effective_chat.id, step)
+    if not ok:
+        await update.effective_message.reply_text(
+            "Активной заявки нет. Сначала /register Италия."
+        )
+        return
+    step_name = ("создание личного аккаунта" if step == "account"
+                 else "вступление в официальную очередь")
+    await update.effective_message.reply_text(
+        f"🟡 Отметила {step_name} — ИСКЛЮЧИТЕЛЬНО С ТВОИХ СЛОВ. "
+        "Сервис не проверил и не выполнил это действие. "
+        "Статус: /providerprogress. Сброс: /clearprogress."
+    )
+
+
+async def clear_progress_cmd(update, context, factory):
+    if update.effective_chat.type != "private":
+        return
+    clear_progress(factory, update.effective_chat.id)
+    await update.effective_message.reply_text(
+        "✅ Личные отметки о регистрации и очереди сброшены. "
+        "Действия на официальном сайте это НЕ отменяет. "
+        "Проверить: /providerprogress."
+    )
+
+
 def cancel(factory, chat_id):
     with factory() as conn:
+        conn.execute("DELETE FROM visa_provider_progress WHERE chat_id=?", (chat_id,))
         cur = conn.execute(
             "DELETE FROM visa_applications WHERE chat_id=?", (chat_id,)
         )
@@ -120,17 +234,23 @@ async def application_cmd(update, context, factory, countries):
         return
     country = row["destination_country"]
     url = countries.get(country, ("", ""))[1]
+    progress = get_progress(factory, update.effective_chat.id)
+    account_note = (_reported_status(progress, "account_self_reported_at",
+                                    "Аккаунт оператора", "Аккаунт оператора"))
+    waitlist_note = (_reported_status(progress, "waitlist_self_reported_at",
+                                     "Официальная очередь", "Официальная очередь"))
     await update.effective_message.reply_text(
         "📋 ТВОЯ ЗАЯВКА VISA SLOTS ANTALYA\n"
         f"Номер: {row['application_id']}\n"
         f"Страна: {country}\n"
         "📍 Анталья · 👤 1 заявитель\n"
         "✅ Внутренняя регистрация: СОЗДАНА\n"
-        "❌ Учётная запись у визового оператора: НЕ СОЗДАНА\n"
-        "❌ Официальная очередь: НЕ ПОДКЛЮЧЕНА\n"
+        f"{account_note}\n"
+        f"{waitlist_note}\n"
         "❌ Бронирование: НЕ ВЫПОЛНЕНО\n"
         "📡 Источник свободных мест: НЕ ПОДКЛЮЧЁН\n\n"
         f"Официальный портал: {url}\n"
+        "Проверить официальные шаги: /providerprogress\n"
         "Чтобы удалить заявку: /cancelapplication\n"
         "Обращайся в страну реального основного назначения поездки."
     )
