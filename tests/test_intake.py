@@ -48,8 +48,11 @@ class PrivacyGateTests(unittest.TestCase):
         settings = {
             "PASSPORT_UPLOAD_ENABLED": "true",
             "PASSPORT_PUBLIC_INTAKE_ENABLED": "true",
-            "PASSPORT_PUBLIC_PRIVACY_NOTICE_URL": "https://example.org/public-policy",
+            "PASSPORT_PUBLIC_PRIVACY_NOTICE_URL": "https://visa.example.net/public-policy",
             "PASSPORT_TRANSFER_MECHANISM_REVIEWED": "true",
+            "PASSPORT_PUBLIC_LEGAL_APPROVED": "approved",
+            "PASSPORT_PUBLIC_SECURITY_APPROVED": "approved",
+            "PASSPORT_PUBLIC_TRANSFER_BASIS": "Documented transfer safeguards under KVKK Article 9",
             "PASSPORT_ALLOWED_USER_IDS": "60001",
         }
         with patch.dict(os.environ, settings):
