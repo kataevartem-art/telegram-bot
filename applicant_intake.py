@@ -444,7 +444,8 @@ async def mycase(update, context, factory):
     else:
         state = "Паспорт не загружен или срок хранения завершён"
     ready, reason = is_ready()
-    personal_access = ready and allowed(update.effective_chat.id)
+    personal_access = (ready and allowed(update.effective_chat.id)
+                       and public_upload_gate(factory, update.effective_chat.id)[0])
     await update.effective_message.reply_text(
         "🗂 Состояние досье: 1 заявитель\n"
         f"🔐 Паспорт: {state}\n"
