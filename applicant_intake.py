@@ -4,7 +4,9 @@ OFF by default: no passport is downloaded unless a privacy notice, lawful
 controller, storage volume, encryption key and explicit user consent exist.
 This module does NOT OCR passports, fill provider forms or book appointments.
 """
+import asyncio
 import logging
+import shutil
 import os
 import re
 import sqlite3
@@ -19,6 +21,10 @@ LOG = logging.getLogger("visa_bot.intake")
 MAX_DOCUMENT_SIZE = 6 * 1024 * 1024
 MAX_DAYS = 7
 CONSENT_VERSION = "2026-12-06-v1"
+PUBLIC_CONSENT_VERSION = "2026-12-06-public-v1"
+MAX_PUBLIC_DOCUMENTS = 75
+MIN_FREE_BYTES = 100 * 1024 * 1024
+_UPLOAD_LOCK = asyncio.Lock()
 
 
 def _utcnow():
@@ -29,6 +35,9 @@ def config():
     return {
         "enabled": os.getenv("PASSPORT_UPLOAD_ENABLED", "").strip().lower() == "true",
         "allowed_users": os.getenv("PASSPORT_ALLOWED_USER_IDS", "").strip(),
+        "public_enabled": os.getenv("PASSPORT_PUBLIC_INTAKE_ENABLED", "").strip().lower() == "true",
+        "transfer_reviewed": os.getenv("PASSPORT_TRANSFER_MECHANISM_REVIEWED", "").strip().lower() == "true",
+        "public_notice": os.getenv("PASSPORT_PUBLIC_PRIVACY_NOTICE_URL", "").strip(),
         "key": os.getenv("PASSPORT_ENCRYPTION_KEY", "").strip(),
         "notice": os.getenv("PRIVACY_NOTICE_URL", "").strip(),
         "controller": os.getenv("DATA_CONTROLLER_NAME", "").strip(),
@@ -43,16 +52,38 @@ def allowed_users():
             if value.strip().isdigit() and int(value) > 0}
 
 
+def public_intake_enabled():
+    cfg = config()
+    notice = urlparse(cfg["public_notice"])
+    return (
+        cfg["enabled"] and cfg["public_enabled"] and cfg["transfer_reviewed"]
+        and notice.scheme == "https" and bool(notice.hostname)
+    )
+
+
 def allowed(chat_id):
-    return chat_id in allowed_users()
+    return chat_id in allowed_users() or public_intake_enabled()
+
+
+def notice_for(chat_id):
+    cfg = config()
+    if chat_id in allowed_users():
+        return cfg["notice"]
+    return cfg["public_notice"] if public_intake_enabled() else cfg["notice"]
+
+
+def consent_version(chat_id):
+    return (PUBLIC_CONSENT_VERSION
+            if chat_id not in allowed_users() and public_intake_enabled()
+            else CONSENT_VERSION)
 
 
 def is_ready():
     cfg = config()
     if not cfg["enabled"]:
         return False, "Сбор паспортов выключен администратором."
-    if not allowed_users():
-        return False, "Не настроен список участников закрытого пилотного тестирования."
+    if not allowed_users() and not public_intake_enabled():
+        return False, "Не настроены пилотные пользователи или законный публичный режим."
     if not cfg["controller"] or not cfg["contact"] or "@" not in cfg["contact"]:
         return False, "Не указаны ответственный за обработку и контакт для вопросов."
     parsed = urlparse(cfg["notice"])
@@ -96,7 +127,7 @@ def has_consent(factory, chat_id):
         row = conn.execute(
             "SELECT version FROM passport_consents WHERE chat_id=?", (chat_id,)
         ).fetchone()
-    return bool(row and row["version"] == CONSENT_VERSION)
+    return bool(row and row["version"] == consent_version(chat_id))
 
 
 def passport_record(factory, chat_id):
@@ -115,9 +146,11 @@ async def apply(update, context, factory):
         return
     if not allowed(update.effective_chat.id):
         await update.effective_message.reply_text(
-            "🔒 Приём паспортов доступен только участникам закрытого тестирования. "
-            "Документы сюда не присылай. Для удаления ранее сохранённых данных "
-            "используй /erasepassport."
+            "🔒 Публичная загрузка паспортов ещё не открыта: "
+            "требуется проверенный правовой механизм обработки и "
+            "международной передачи, отдельное уведомление и защита инфраструктуры. "
+            "Внутреннюю заявку можно создать командой /register Италия. "
+            "Не отправляй паспорт в этот чат."
         )
         return
     ready, reason = is_ready()
@@ -134,13 +167,20 @@ async def apply(update, context, factory):
         )
         return
     cfg = config()
+    pilot = update.effective_chat.id in allowed_users()
+    heading = ("🧪 ЗАКРЫТОЕ ТЕСТИРОВАНИЕ" if pilot
+               else "🔐 ПРИЁМ ДОКУМЕНТОВ")
+    warning = ("Это пилот, не полноценный запуск для других заявителей. "
+               if pilot else
+               "Загружай только СОБСТВЕННЫЙ паспорт и только если тебе есть 18 лет. "
+               "Если не согласен с хранением в Telegram и облаке, не загружай. ")
     await update.effective_message.reply_text(
-        "🧪 ЗАКРЫТОЕ ТЕСТИРОВАНИЕ: личное досье одного заявителя.\n"
+        heading + ": личное досье одного заявителя.\n"
         f"Ответственный: {cfg['controller']}\n"
         f"Контакт: {cfg['contact']}\n"
-        f"Условия обработки: {cfg['notice']}\n"
+        f"Условия обработки: {notice_for(update.effective_chat.id)}\n"
         f"Срок действия паспорта: {MAX_DAYS} дней; удаление по ближайшей ежечасной проверке.\n\n"
-        "Важно: это пилот, не полноценный запуск для других заявителей. "
+        warning +
         "Передача скана паспорта через Telegram несёт риски. "
         "Сообщения Telegram с ботами НЕ защищены сквозным шифрованием. "
         "После получения бот удаляет исходное сообщение, а паспорт "
@@ -178,10 +218,11 @@ async def consent(update, context, factory):
             "INSERT INTO passport_consents(chat_id,version,consented_at) "
             "VALUES(?,?,?) ON CONFLICT(chat_id) DO UPDATE SET "
             "version=excluded.version,consented_at=excluded.consented_at",
-            (update.effective_chat.id, CONSENT_VERSION, _utcnow().isoformat()),
+            (update.effective_chat.id, consent_version(update.effective_chat.id),
+             _utcnow().isoformat()),
         )
     await update.effective_message.reply_text(
-        "✅ Согласие принято для закрытого тестирования. "
+        "✅ Согласие принято для индивидуального досье. "
         "Теперь отправь ОДНО фото или файл паспорта "
         "в личный чат (JPG/PNG/PDF, до 6 МБ). "
         "Его получит только зашифрованное хранилище бота; "
