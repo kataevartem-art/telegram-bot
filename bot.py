@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import applicant_intake as intake
 import applicant_cases as cases
+import visa_ai
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
@@ -375,11 +376,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📱 Каждый человек нажимает /start со своего Telegram-аккаунта.\n"
         f"🌍 {len(COUNTRY_DATA)} направления Шенгена с подтверждённым пунктом подачи.\n\n"
         "🗓 /book — открыть официальную запись по любой стране.\n"
+        "🤖 /ask Вопрос — GPT-консультант по визам.\n"
         "📝 /register Италия — создать индивидуальную заявку в сервисе.\n"
         "📋 /application — посмотреть заявку и статус записи.\n"
         "📨 /waitlists — действующие официальные очереди.\n"
         "🗂 /apply — защищённое досье (после настройки оператором).\n"
         "🔎 /countries — все направления.\n"
+        "⚠️ Текстовые вопросы GPT передаются в OpenAI. Не пишите паспортные "
+        "номера, контакты и платёжные реквизиты в сообщениях.\n"
         "⚠️ Данные о свободных датах ЕЩЁ НЕ ПОДКЛЮЧЕНЫ. "
         "Бот не регистрирует в очередях, не бронирует "
         "и не обходит проверки сайтов."
@@ -388,6 +392,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "/start — индивидуальная подписка с отдельного аккаунта\n"
+        "/ask Вопрос — задать вопрос GPT по визам, без персональных данных\n"
         "/stop — отключить уведомления\n"
         "/status — состояние мониторинга\n"
         "/countries — список стран Шенгена с подачей в Анталье\n"
@@ -607,6 +612,23 @@ async def erasepassport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.erasepassport(update, context, connection)
 
 
+async def ask_ai(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Answer text-only questions; never forward passport files to OpenAI."""
+    if not update.effective_message or not update.effective_user:
+        return
+    if not update.effective_chat or update.effective_chat.type != "private":
+        await update.effective_message.reply_text(
+            "Для общения с GPT напишите боту в личные сообщения."
+        )
+        return
+    message = update.effective_message
+    question = message.text or ""
+    if question.startswith("/ask"):
+        question = question.partition(" ")[2]
+    answer = await visa_ai.reply(question, update.effective_user.id)
+    await message.reply_text(answer)
+
+
 async def cleanup_passports(context: ContextTypes.DEFAULT_TYPE):
     try:
         n = intake.expire_old_documents(connection)
@@ -619,6 +641,7 @@ async def cleanup_passports(context: ContextTypes.DEFAULT_TYPE):
 async def configure_commands(app: Application):
     await app.bot.set_my_commands([
         BotCommand("start", "Включить уведомления"),
+        BotCommand("ask", "Спросить GPT о визе"),
         BotCommand("status", "Состояние мониторинга"),
         BotCommand("countries", "Доступные направления"),
         BotCommand("centres", "Города подачи виз"),
@@ -663,7 +686,8 @@ def main():
             )
     app = Application.builder().token(TOKEN).post_init(configure_commands).build()
     commands = {
-        "start": start, "help": help_cmd, "status": status, "countries": countries,
+        "start": start, "help": help_cmd, "ask": ask_ai,
+        "status": status, "countries": countries,
         "country": choose_country, "centres": centres, "book": book,
         "waitlists": waitlists, "apply": begin_application,
         "register": register_application, "application": application_status,
@@ -677,6 +701,7 @@ def main():
     for name, handler in commands.items():
         app.add_handler(CommandHandler(name, handler))
     app.add_handler(MessageHandler(filters.Document.ALL | filters.PHOTO, passport_file))
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND, ask_ai))
     if FEED_URL:
         app.job_queue.run_repeating(job, interval=CHECK_SECONDS, first=10)
     app.job_queue.run_repeating(cleanup_passports, interval=3600, first=60)
