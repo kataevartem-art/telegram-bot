@@ -687,6 +687,14 @@ async def mrz_reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await passport_mrz.reset(update, context, connection)
 
 
+async def acknowledge_mrz_preview(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await passport_mrz.acknowledge_profile(update, context, connection)
+
+
+async def view_prepared_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await passport_mrz.prepared_profile_status(update, context, connection)
+
+
 async def begin_application(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.apply(update, context, connection)
 
@@ -728,6 +736,7 @@ async def ask_ai(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def cleanup_passports(context: ContextTypes.DEFAULT_TYPE):
     try:
         n = intake.expire_old_documents(connection)
+        passport_mrz.prune_stale(connection)
         if n:
             LOG.info("Purged expired encrypted applicant documents: %s", n)
     except Exception:
@@ -761,6 +770,8 @@ async def configure_commands(app: Application):
         BotCommand("cancelapplication", "Удалить заявку"),
         BotCommand("mycase", "Состояние досье"),
         BotCommand("mrzcheck", "Локальная проверка паспорта"),
+        BotCommand("preparedprofile", "Состояние зашифрованного паспортного черновика"),
+        BotCommand("ackprofile", "Подтвердить краткий просмотр паспорта"),
         BotCommand("mrzconsent", "Согласие на чтение MRZ"),
         BotCommand("mrzreset", "Отозвать согласие на распознавание"),
         BotCommand("erasepassport", "Удалить данные паспорта"),
@@ -819,6 +830,8 @@ def main():
         "cancelapplication": cancel_application,
         "consent": accept_privacy, "mycase": mycase,
         "mrzcheck": mrz_status,
+        "preparedprofile": view_prepared_profile,
+        "ackprofile": acknowledge_mrz_preview,
         "mrzconsent": mrz_consent,
         "mrzreset": mrz_reset,
         "erasepassport": erasepassport,
