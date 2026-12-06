@@ -148,13 +148,12 @@ class EncryptedPassportLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(intake.has_consent(bot.connection, self.chat.id))
 
     async def test_storage_maximum_rejects_new_documents(self):
-        import sqlite3
         self.context.args = ["СОГЛАСЕН"]
         await intake.consent(self.update, self.context, bot.connection)
         with bot.connection() as conn:
             conn.execute(
                 "INSERT INTO encrypted_passports(chat_id,path,uploaded_at,expires_at) "
-                "VALUES(?,?,?,?,?)".replace("?,?,?,?,?", "?,?,?,?"),
+                "VALUES(?,?,?,?)",
                 (70001, "dummy.enc", "2026-12-06T10:00:00+00:00",
                  "2026-12-13T10:00:00+00:00"),
             )
