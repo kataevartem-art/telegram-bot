@@ -20,6 +20,46 @@ class PrivacyGateTests(unittest.TestCase):
             self.assertFalse(ready)
             self.assertIn("выключен", reason)
 
+    def test_public_upload_fails_closed_without_transfer_review_and_notice(self):
+        settings = {
+            "PASSPORT_UPLOAD_ENABLED": "true",
+            "PASSPORT_PUBLIC_INTAKE_ENABLED": "true",
+            "PASSPORT_PUBLIC_PRIVACY_NOTICE_URL": "https://example.org/policy",
+            "PASSPORT_TRANSFER_MECHANISM_REVIEWED": "false",
+            "PASSPORT_ALLOWED_USER_IDS": "60001",
+        }
+        with patch.dict(os.environ, settings):
+            self.assertFalse(intake.public_intake_enabled())
+            self.assertFalse(intake.allowed(60002))
+
+    def test_public_upload_requires_distinct_privacy_notice(self):
+        settings = {
+            "PASSPORT_UPLOAD_ENABLED": "true",
+            "PASSPORT_PUBLIC_INTAKE_ENABLED": "true",
+            "PASSPORT_PUBLIC_PRIVACY_NOTICE_URL": "",
+            "PASSPORT_TRANSFER_MECHANISM_REVIEWED": "true",
+            "PASSPORT_ALLOWED_USER_IDS": "60001",
+        }
+        with patch.dict(os.environ, settings):
+            self.assertFalse(intake.public_intake_enabled())
+            self.assertFalse(intake.allowed(60002))
+
+    def test_validated_public_release_uses_distinct_consent_version(self):
+        settings = {
+            "PASSPORT_UPLOAD_ENABLED": "true",
+            "PASSPORT_PUBLIC_INTAKE_ENABLED": "true",
+            "PASSPORT_PUBLIC_PRIVACY_NOTICE_URL": "https://example.org/public-policy",
+            "PASSPORT_TRANSFER_MECHANISM_REVIEWED": "true",
+            "PASSPORT_ALLOWED_USER_IDS": "60001",
+        }
+        with patch.dict(os.environ, settings):
+            self.assertTrue(intake.public_intake_enabled())
+            self.assertTrue(intake.allowed(60002))
+            self.assertEqual(
+                intake.consent_version(60002), intake.PUBLIC_CONSENT_VERSION
+            )
+            self.assertEqual(intake.consent_version(60001), intake.CONSENT_VERSION)
+
     def test_rejects_invalid_document_magic(self):
         self.assertFalse(intake._valid_bytes(b"badly formatted file"))
         self.assertTrue(intake._valid_bytes(b"%PDF-1.6 text"))
@@ -106,6 +146,20 @@ class EncryptedPassportLifecycleTests(unittest.IsolatedAsyncioTestCase):
         intake.erase(bot.connection, self.chat.id)
         self.assertEqual(list(self.storage.iterdir()), [])
         self.assertFalse(intake.has_consent(bot.connection, self.chat.id))
+
+    async def test_storage_maximum_rejects_new_documents(self):
+        import sqlite3
+        self.context.args = ["СОГЛАСЕН"]
+        await intake.consent(self.update, self.context, bot.connection)
+        with bot.connection() as conn:
+            conn.execute(
+                "INSERT INTO encrypted_passports(chat_id,path,uploaded_at,expires_at) "
+                "VALUES(?,?,?,?,?)".replace("?,?,?,?,?", "?,?,?,?"),
+                (70001, "dummy.enc", "2026-12-06T10:00:00+00:00",
+                 "2026-12-13T10:00:00+00:00"),
+            )
+        with patch.object(intake, "MAX_PUBLIC_DOCUMENTS", 1):
+            self.assertFalse(intake.capacity_ready(bot.connection, 60001)[0])
 
     async def test_expiry_removes_file(self):
         self.context.args = ["СОГЛАСЕН"]
