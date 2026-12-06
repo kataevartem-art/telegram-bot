@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Antalya visa-slot Telegram bot.
+"""Telegram visa appointment alerts for Antalya-priority applicants.
 
 The application does not scrape protected portals, bypass identification, or
 claim it can book appointments. Real alerts require an authorised JSON feed.
@@ -10,7 +10,7 @@ import logging
 import os
 import re
 import sqlite3
-from datetime import datetime, time as local_time
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
@@ -27,25 +27,34 @@ FEED_KEY = os.getenv("SLOTS_FEED_BEARER", "").strip()
 DB_PATH = os.getenv("DB_PATH", "./visa_slots.sqlite3")
 CHECK_SECONDS = max(60, int(os.getenv("CHECK_EVERY_SECONDS", "300")))
 COUNTRY_DATA = {
-    "Испания": ("BLS", "https://turkey.blsspainvisa.com/"),
-    "Италия": ("iDATA", "https://www.idata.com.tr/"),
-    "Нидерланды": ("VFS Global", "https://visa.vfsglobal.com/tur/en/nld/"),
-    "Греция": ("Kosmos Vize", "https://web01.kosmosvize.com.tr/"),
-    "Германия": ("iDATA", "https://www.idata.com.tr/"),
-    "Словакия": ("Официальная визовая информация", "https://www.mzv.sk/"),
+    "Франция": ("VFS Global", "https://visa.vfsglobal.com/tur/en/fra"),
+    "Швейцария": ("VFS Global", "https://visa.vfsglobal.com/tur/en/che"),
+    "Италия": ("iDATA", "https://www.idata.com.tr/ita/en"),
+    "Бельгия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/bel"),
+}
+# Cities refer to official visa application centres, not real slot availability.
+# France jurisdiction for Antalya residence: Ankara/Gaziantep. Switzerland:
+# Ankara/Istanbul, applicant should independently verify consular jurisdiction.
+COUNTRY_CENTRES = {
+    "Франция": ("Анкара", "Газиантеп"),
+    "Швейцария": ("Анкара", "Стамбул"),
+    "Италия": ("Анталья",),
+    "Бельгия": ("Анталья",),
+}
+CITY_ALIASES = {
+    "antalya": "Анталья", "анталья": "Анталья", "анталия": "Анталья",
+    "ankara": "Анкара", "анкара": "Анкара",
+    "gaziantep": "Газиантеп", "газиантеп": "Газиантеп",
+    "istanbul": "Стамбул", "i̇stanbul": "Стамбул", "стамбул": "Стамбул",
 }
 ALIASES = {
     "все": "Все", "all": "Все", "any": "Все", "любая": "Все",
-    "испания": "Испания", "spain": "Испания", "es": "Испания",
+    "франция": "Франция", "france": "Франция", "fr": "Франция",
+    "швейцария": "Швейцария", "switzerland": "Швейцария", "ch": "Швейцария",
     "италия": "Италия", "italy": "Италия", "it": "Италия",
-    "нидерланды": "Нидерланды", "netherlands": "Нидерланды", "nl": "Нидерланды",
-    "словакия": "Словакия", "slovakia": "Словакия", "sk": "Словакия",
-    "греция": "Греция", "greece": "Греция", "gr": "Греция",
-    "германия": "Германия", "germany": "Германия", "de": "Германия",
+    "бельгия": "Бельгия", "belgium": "Бельгия", "be": "Бельгия",
 }
-ALLOWED_HOSTS = (
-    "blsspainvisa.com", "idata.com.tr", "vfsglobal.com", "mzv.sk", "kosmosvize.com.tr"
-)
+ALLOWED_HOSTS = ("idata.com.tr", "vfsglobal.com")
 _last = {"time": "Не выполнялась", "result": "Источник реальных слотов не подключён"}
 _lock = asyncio.Lock()
 
@@ -119,7 +128,8 @@ def normalise_slot(item):
     country = ALIASES.get(str(item.get("country", "")).casefold().strip())
     if country not in COUNTRY_DATA:
         return None
-    if str(item.get("city", "")).casefold().strip() not in ("antalya", "анталья", "анталия"):
+    city = CITY_ALIASES.get(str(item.get("city", "")).casefold().strip())
+    if city not in COUNTRY_CENTRES[country]:
         return None
     if item.get("pair_available") is not True:
         return None
@@ -134,10 +144,10 @@ def normalise_slot(item):
     booking_url = safe_booking_url(str(item.get("booking_url", "")), country)
     provider = COUNTRY_DATA[country][0]
     unique = hashlib.sha256(
-        f"{country}|{day}|{clock}|{booking_url}".encode("utf-8")
+        f"{country}|{city}|{day}|{clock}|{booking_url}".encode("utf-8")
     ).hexdigest()
     return {
-        "country": country, "day": day, "time": clock,
+        "country": country, "city": city, "day": day, "time": clock,
         "url": booking_url, "provider": provider, "key": unique
     }
 
@@ -186,7 +196,7 @@ async def run_check(app):
                 msg = (
                     "🔔 ИСТОЧНИК СООБЩИЛ О СВОБОДНОЙ ЗАПИСИ\n"
                     f"🌍 {slot['country']} — {slot['provider']}\n"
-                    f"📍 Анталья · 👥 2 человека\n"
+                    f"📍 {slot['city']} · 👥 2 человека\n"
                     f"📅 {slot['day']} · 🕐 {slot['time']} (Турция)\n\n"
                     "Это предварительный сигнал, а не подтверждённая бронь. "
                     "Наличие проверяется на сайте оператора. "
@@ -217,7 +227,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "🇪🇺 Visa Slots Antalya\n\n"
         "✅ Подписка на уведомления включена.\n"
-        "📍 Город: Анталья · 👥 2 человека · 🌍 Все направления.\n\n"
+        "📍 Приоритет: Анталья · 👥 2 человека\n"
+        "🌍 Франция, Швейцария, Италия, Бельгия.\n"
+        "Франция и Швейцария: другие доступные центры по юрисдикции.\n\n"
         "⚠️ Реальные визовые слоты пока НЕ подключены. "
         "Сейчас это работающий Telegram-бот с подготовленной системой оповещений.\n\n"
         "Команды: /status /countries /country /links /check /id /help"
@@ -230,8 +242,8 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/status — состояние мониторинга\n"
         "/countries — список направлений\n"
         "/country Все — все направления\n"
-        "/nextspain — дата следующего открытия записи Испании\n"
-        "/country Италия — выбрать страну (также Испания, Нидерланды, Словакия)\n"
+        "/country Италия — выбрать страну (также Франция, Швейцария, Бельгия)\n"
+        "/centres — доступные города подачи по странам\n"
         "/links — официальные ссылки\n"
         "/check — проверить подключённый источник\n"
         "/id — ваш цифровой Telegram ID\n"
@@ -243,23 +255,23 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sub = subscription(update.effective_chat.id)
     await update.message.reply_text(
-        "📍 Анталья · 👥 2 заявителя\n"
+        "📍 Приоритет: Анталья · 👥 2 заявителя\n"
+        "Франция: Анкара/Газиантеп, Швейцария: Анкара/Стамбул\n"
         f"🌍 Страна: {sub['country'] if sub else 'Все'}\n"
         f"🔔 Подписка: {'включена' if sub and sub['enabled'] else 'выключена'}\n"
         f"📡 Реальный источник слотов: {'подключён' if FEED_URL else 'НЕ ПОДКЛЮЧЁН'}\n"
         f"🕒 Последняя проверка: {_last['time']}\n"
         f"Результат: {_last['result']}\n"
-        f"Интервал проверок после подключения: {CHECK_SECONDS} сек.\n"
-        "🇪🇸 Напоминание BLS: 1-го и 16-го числа в 08:45 (не сообщение о наличии слотов)."
+        f"Интервал проверок после подключения: {CHECK_SECONDS} сек."
     )
 
 async def countries(update: Update, context: ContextTypes.DEFAULT_TYPE):
     entries = "\n".join(f"• {country} — {provider}" for country, (provider, _) in COUNTRY_DATA.items())
     await update.message.reply_text(
         "Направления, для которых подготовлен фильтр:\n" + entries +
-        "\n\nЭто не подтверждает, что выбранный оператор сейчас "
-        "принимает заявления в Анталье. Уточняйте город подачи, "
-        "юрисдикцию и условия проживания на официальном сайте."
+        "\n\nИталия и Бельгия: Анталья. "
+        "Франция: Анкара/Газиантеп. Швейцария: Анкара/Стамбул. "
+        "Проверяйте консульскую юрисдикцию и допустимость подачи."
     )
 
 async def choose_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -267,8 +279,8 @@ async def choose_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
     country = ALIASES.get(requested)
     if not country:
         await update.message.reply_text(
-            "Выбери: /country Все, /country Испания, /country Италия, "
-            "/country Нидерланды, /country Греция, /country Германия или /country Словакия"
+            "Выбери: /country Все, /country Франция, /country Швейцария, "
+            "/country Италия или /country Бельгия"
         )
         return
     subscribe(update.effective_chat.id)
@@ -276,8 +288,24 @@ async def choose_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.execute("UPDATE subscriptions SET country=? WHERE chat_id=?",
                      (country, update.effective_chat.id))
     await update.message.reply_text(
-        f"✅ Выбрано: {country}. Анталья, запись для двух человек."
+        f"✅ Выбрано: {country}. Запись для двух человек. "
+        "Города подачи: " + (
+            "Анталья в приоритете, подходящие центры по странам."
+            if country == "Все" else ", ".join(COUNTRY_CENTRES[country])
+        )
     )
+
+async def centres(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    lines = ["📍 Центры подачи по четырём странам:"]
+    for country, cities in COUNTRY_CENTRES.items():
+        lines.append(f"{country}: {', '.join(cities)}")
+    lines.append(
+        "\nАнталья — приоритет там, где есть официальный центр. "
+        "Выбор другого города зависит от консульской юрисдикции "
+        "и места законного проживания заявителя."
+    )
+    await update.message.reply_text("\n".join(lines))
+
 
 async def links(update: Update, context: ContextTypes.DEFAULT_TYPE):
     entries = "\n".join(
@@ -348,69 +376,12 @@ async def revokeadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.execute("DELETE FROM admins WHERE user_id=?", (int(context.args[0]),))
     await update.message.reply_text("Права администратора отозваны.")
 
-
-def next_spain_opening(now=None):
-    """Next *announced release*, not actual appointment availability."""
-    now = now or datetime.now(TZ)
-    year, month = now.year, now.month
-    for _ in range(15):
-        for day in (1, 16):
-            candidate = datetime(year, month, day, 9, 0, tzinfo=TZ)
-            if candidate > now:
-                return candidate
-        if month == 12:
-            month = 1
-            year += 1
-        else:
-            month += 1
-    raise RuntimeError("Could not calculate Spain appointment release")
-
-
-async def nextspain(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    when = next_spain_opening()
-    await update.message.reply_text(
-        f"🇪🇸 Следующее объявленное открытие записи BLS: "
-        f"{when:%d.%m.%Y} в 09:00 по Турции.\n"
-        "🔔 Подписанным пользователям с выбором «Все» или «Испания» "
-        "бот пришлёт напоминание в 08:45.\n"
-        "⚠️ Это расписание публикации слотов, а не гарантия свободной записи.\n"
-        "Для двух взрослых требуются отдельные записи; "
-        "проверку лица каждый проходит самостоятельно.\n"
-        "Официальный сайт: https://turkey.blsspainvisa.com/"
-    )
-
-
-async def spain_release_reminder(context: ContextTypes.DEFAULT_TYPE):
-    current = datetime.now(TZ)
-    if current.day not in (1, 16):
-        return
-    with connection() as conn:
-        subscribers = list(conn.execute(
-            "SELECT chat_id FROM subscriptions "
-            "WHERE enabled=1 AND country IN ('Все','Испания')"
-        ))
-    msg = (
-        "⏰ НАПОМИНАНИЕ — НЕ СООБЩЕНИЕ О СВОБОДНОМ СЛОТЕ\n"
-        "🇪🇸 BLS Испания: сегодня в 09:00 по Турции объявлено "
-        "открытие визовых записей.\n"
-        "📍 Выбери центр Антальи и самостоятельно проверь "
-        "доступность двух отдельных записей.\n"
-        "🔐 Личная проверка лица и подтверждение записи обязательны.\n"
-        "https://turkey.blsspainvisa.com/"
-    )
-    for subscriber in subscribers:
-        try:
-            await context.bot.send_message(chat_id=subscriber["chat_id"], text=msg)
-        except Exception as exc:
-            LOG.warning("Spain reminder delivery failed: %s", type(exc).__name__)
-
-
 async def configure_commands(app: Application):
     await app.bot.set_my_commands([
         BotCommand("start", "Включить уведомления"),
         BotCommand("status", "Состояние мониторинга"),
-        BotCommand("nextspain", "Следующая дата открытия Испании"),
         BotCommand("countries", "Доступные направления"),
+        BotCommand("centres", "Города подачи виз"),
         BotCommand("links", "Официальные сайты записи"),
         BotCommand("check", "Проверить наличие источника"),
         BotCommand("id", "Мой Telegram ID"),
@@ -427,7 +398,7 @@ def main():
     if not TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN не задан в Railway Variables")
     init_db()
-    # Restore owner subscription after ephemeral filesystem reset.
+    # Restore owner notifications if Railway uses temporary disk storage.
     with connection() as conn:
         for owner_id in OWNER_IDS:
             conn.execute(
@@ -437,8 +408,7 @@ def main():
     app = Application.builder().token(TOKEN).post_init(configure_commands).build()
     commands = {
         "start": start, "help": help_cmd, "status": status, "countries": countries,
-        "nextspain": nextspain,
-        "country": choose_country, "links": links, "id": identity,
+        "country": choose_country, "centres": centres, "links": links, "id": identity,
         "stop": stop, "check": check, "testalert": testalert,
         "grantadmin": grantadmin, "revokeadmin": revokeadmin,
     }
@@ -446,11 +416,6 @@ def main():
         app.add_handler(CommandHandler(name, handler))
     if FEED_URL:
         app.job_queue.run_repeating(job, interval=CHECK_SECONDS, first=10)
-    app.job_queue.run_daily(
-        spain_release_reminder,
-        time=local_time(hour=8, minute=45, tzinfo=TZ),
-        name="spain-official-release-reminder",
-    )
     LOG.info("Starting Antalya visa alerts. Feed configured: %s. Owner IDs: %s",
              bool(FEED_URL), bool(OWNER_IDS))
     app.run_polling(drop_pending_updates=True)
