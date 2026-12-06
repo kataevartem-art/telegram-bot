@@ -27,6 +27,7 @@ MRZ_NOTICE = (
 )
 MRZ_PURPOSE_VERSION = "2026-12-06-mrz-pilot-v1"
 MAX_SOURCE_BYTES = 7 * 1024 * 1024
+MAX_ENCRYPTED_BYTES = 10 * 1024 * 1024
 
 
 def init_db(factory):
@@ -63,7 +64,7 @@ def _active_document(factory, chat_id):
         storage = Path(intake.config()["storage"]).resolve()
         path = Path(row["path"]).resolve()
         path.relative_to(storage)
-        if not path.is_file() or path.stat().st_size > MAX_SOURCE_BYTES + 1000000:
+        if not path.is_file() or path.stat().st_size > MAX_ENCRYPTED_BYTES:
             return None
     except (ValueError, OSError):
         return None
@@ -262,7 +263,7 @@ def _redacted(parsed):
         f"Фамилия: {visible_surname}\n"
         f"Паспорт: {masked}\n"
         f"Год рождения: {parsed['birth_date'][:4]}\n"
-        f"Срок действия: {parsed['expiry_date'][-4:]}-{parsed['expiry_date'][5:7]}\n"
+        f"Год окончания: {parsed['expiry_date'][:4]}\n"
         "Контрольные цифры MRZ: ПРОШЛИ ПРОВЕРКУ"
     )
 
@@ -356,7 +357,7 @@ async def consent_mrz_cmd(update, context, factory):
     )
     try:
         encrypted = Path(row["path"]).read_bytes()
-        if len(encrypted) > MAX_SOURCE_BYTES + 1000000:
+        if len(encrypted) > MAX_ENCRYPTED_BYTES:
             raise ValueError("Encrypted file too large")
         plaintext = Fernet(intake.config()["key"].encode("ascii")).decrypt(encrypted)
         try:
@@ -373,7 +374,8 @@ async def consent_mrz_cmd(update, context, factory):
                 "Пожалуйста, не присылай номер паспорта в текстовом чате."
             )
             return
-        if _active_document(factory, chat_id)["uploaded_at"] != row["uploaded_at"]:
+        fresh = _active_document(factory, chat_id)
+        if fresh is None or fresh["uploaded_at"] != row["uploaded_at"]:
             await update.effective_message.reply_text(
                 "Файл был заменён во время распознавания. Перезапусти /preparepassport."
             )
