@@ -1,5 +1,8 @@
 import os
 import unittest
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "test:dummy")
 
@@ -13,7 +16,7 @@ class AntalyaSchengenTests(unittest.TestCase):
             "city": "Antalya",
             "date": "2099-02-14",
             "time": "09:30",
-            "pair_available": True,
+            "available": True,
             "booking_url": "https://www.idata.com.tr/ita/en",
         }
 
@@ -73,10 +76,39 @@ class AntalyaSchengenTests(unittest.TestCase):
     def test_other_city_rejected(self):
         self.assertIsNone(bot.normalise_slot({**self.slot, "city": "Ankara"}))
 
-    def test_no_one_person_false_alert(self):
-        self.assertIsNone(bot.normalise_slot({**self.slot, "pair_available": False}))
-        self.assertIsNone(bot.normalise_slot({**self.slot, "pair_available": 1}))
-        self.assertIsNone(bot.normalise_slot({**self.slot, "pair_available": "true"}))
+    def test_single_person_accepts_one_available_slot(self):
+        result = bot.normalise_slot({**self.slot, "available_count": 1})
+        self.assertIsNotNone(result)
+        self.assertEqual(result["available_count"], 1)
+
+    def test_rejects_no_individual_availability(self):
+        empty = {k: v for k, v in self.slot.items() if k != "available"}
+        self.assertIsNone(bot.normalise_slot(empty))
+        self.assertIsNone(bot.normalise_slot({**empty, "available": False}))
+        self.assertIsNone(bot.normalise_slot({**empty, "available_count": 0}))
+        self.assertIsNone(bot.normalise_slot({**empty, "available_count": "1"}))
+        self.assertIsNone(bot.normalise_slot({**empty, "available_count": True}))
+        self.assertIsNone(bot.normalise_slot({**empty, "pair_available": "true"}))
+
+    def test_legacy_pair_feed_is_still_accepted(self):
+        old = {k: v for k, v in self.slot.items() if k != "available"}
+        self.assertIsNotNone(bot.normalise_slot({**old, "pair_available": True}))
+
+    def test_two_telegram_accounts_keep_independent_subscriptions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(bot, "DB_PATH", str(Path(tmp) / "test.sqlite3")):
+                bot.init_db()
+                bot.subscribe(111111)
+                bot.subscribe(222222)
+                with bot.connection() as conn:
+                    conn.execute("UPDATE subscriptions SET country=? WHERE chat_id=?",
+                                 ("Италия", 111111))
+                user_a = bot.subscription(111111)
+                user_b = bot.subscription(222222)
+                self.assertEqual(user_a["country"], "Италия")
+                self.assertEqual(user_b["country"], "Все")
+                self.assertEqual(user_a["enabled"], 1)
+                self.assertEqual(user_b["enabled"], 1)
 
     def test_invalid_date_or_time(self):
         self.assertIsNone(bot.normalise_slot({**self.slot, "date": "no-date"}))
