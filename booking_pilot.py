@@ -49,7 +49,7 @@ def encrypted_document_ready(factory, chat_id):
         file_path = Path(record["path"]).resolve(strict=True)
         file_path.relative_to(Path(c["storage"]).resolve())
         raw = file_path.read_bytes()
-        if not raw or len(raw) > (intake.MAX_DOCUMENT_SIZE + 256):
+        if not raw or len(raw) > (intake.MAX_DOCUMENT_SIZE * 4 // 3 + 4096):
             return False
         plaintext = Fernet(c["key"].encode("ascii")).decrypt(raw)
         return bool(plaintext and intake._valid_bytes(plaintext))
