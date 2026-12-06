@@ -115,3 +115,44 @@ Official registration: https://it-tr-appointment.idata.com.tr/en/membership/regi
 ## Greece booking link (Kosmos Vize)
 
 The Greece button uses the [official Kosmos Vize appointment page](https://www.kosmosvize.com.tr/tr-tr/randevual) instead of the older web01 subdomain. Kosmos says the application form must be completed **before** creating a booking; choose Antalya under the Izmir consular jurisdiction. This means appointment booking without prior form entry is not possible in this route. If the Kosmos server itself is unavailable, a link change cannot fix that outage. Source: https://www.kosmosvize.com.tr/tr-tr/randevual (reviewed Dec 6, 2026).
+
+## Secure application intake — implemented, OFF by default
+
+The `/apply` command has been added to support an individual applicant dossier, optional passport image upload, data retention and a deletion command. **Do not send passports to this bot yet.** Upload is intentionally **disabled** until a named data controller, a separately published and reviewed privacy notice, a private encryption key, and a persistent Railway volume are configured.
+
+Supported commands:
+- `/apply` — show whether private intake has been enabled and explain conditions and risks.
+- `/consent СОГЛАСЕН` — opt in **only** after reviewing the controller's privacy notice.
+- Send one JPG, PNG, or PDF passport image (6MB maximum) in a private chat — **only after secure upload is enabled and consent recorded**.
+- `/mycase` — check encrypted passport storage and show **actual** automation status.
+- `/erasepassport` — erase stored encrypted file and consent record.
+
+Files are encrypted in memory with Fernet before writing to a disk directory. File names are random opaque UUIDs, not names or passport numbers. The bot attempts to delete the originally submitted message after encrypted storage. Passport files expire automatically after seven days and can be deleted sooner by the applicant.
+
+**Warning:** Telegram bots do not have end-to-end encrypted chats. Copies may remain on Telegram systems; the bot cannot control their retention. Never send a document unless aware of this. For a production service handling passports of third-party users, a separate HTTPS secure intake portal (with access logging, data processing policies and breach management) is preferable.
+
+### Required Railway setup BEFORE accepting any passport
+
+Railway https://railway.com/dashboard → telegram-bot → Volumes. Attach a persistent volume at `/data`. In Variables, set:
+
+- `PASSPORT_UPLOAD_ENABLED=true` **last, after every other safety step**. Default is OFF.
+- `PASSPORT_VOLUME_MOUNT=/data`
+- `PASSPORT_STORAGE_DIR=/data/passports`
+- `DB_PATH=/data/visa_slots.sqlite3`
+- `PASSPORT_ENCRYPTION_KEY=<private Fernet key>` — generate a key in a PRIVATE terminal with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep the key **ONLY** in Railway secrets; never in GitHub, chat or screenshots. Back up the key in a secret manager; losing it makes encrypted passports unreadable.
+- `PRIVACY_NOTICE_URL=https://<your published notice>` — final approved policy, NOT the unfilled [draft template](docs/privacy-notice-template.md).
+- `DATA_CONTROLLER_NAME=<real legal entity or person responsible>`
+- `DATA_CONTROLLER_CONTACT=<real working contact email>`
+
+The bot requires all settings and checks that the storage resides under a mounted persistent volume. An invalid or missing field fails closed and rejects passport downloads.
+
+Before enabling, independently verify the requirements of Türkiye's KVKK, data-controller identification, transparency, retention, international data transfers to Telegram and the cloud platform, and any relevant EU GDPR responsibilities. Review the [draft privacy notice](docs/privacy-notice-template.md) with a qualified adviser; it contains placeholders and is NOT production-ready.
+
+### Honest boundaries of automation
+
+The passport upload is an **encrypted document store only**. It does not OCR passport contents or submit the document to any official portal. Passport alone is insufficient to create an account: iDATA requires a separate adult account, CAPTCHA, and SMS/e-mail verification. VFS and other providers may require face checks, payment and authentication. Automated applications/queue entry/booking must be implemented separately **only for operators with an approved integration or permission**; none is connected today. No real slot availability feed has been connected.
+
+For iDATA (official): https://it-tr-appointment.idata.com.tr/en/faq  
+For privacy rules (official KVKK): https://www.kvkk.gov.tr/Icerik/6641/Obligation-to-inform
+
+No passport image is passed to ChatGPT or an AI model by this software.
