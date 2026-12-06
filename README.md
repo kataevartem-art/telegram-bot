@@ -253,3 +253,19 @@ Private owner-only commands:
 If no case exists, issue `/register <actual main destination country>` and then `/visapilot`. If passport expired, `/visapilot` fails closed. This implementation **does not claim** to finish official registration/booking or extract passport MRZ. For an external booking, a provider-authorised interface and applicant-confirmed destination/phone/email, possible CAPTCHA/OTP and official payment workflow are still needed. First navigate using the user-approved browser session, then obtain official booking reference; only after verification mark BOOKED.
 
 The single-user pilot is separate from the public passport-upload roadmap. No need to send the passport again when the original file is available on the server.
+
+## Phase 2: offline passport MRZ preparation for the EXISTING single-user pilot
+
+**This is the immediate priority; mass passport onboarding is deliberately deferred.** The bot already has `/visapilot`, `/pilotconsent СОГЛАСЕН`, `/pilotstatus` for one existing encrypted passport and one real main-destination country. It previously checked only the encrypted file's integrity, without reading the passport fields. The new feature adds optional on-server passport MRZ recognition after a **separate purpose-specific consent**.
+
+From the already-allowed Telegram account that uploaded the original passport:
+1. `/mycase` verifies that the document is still available in the existing Railway volume. The original 7-day deletion deadline is unchanged; no repeat upload while still present.
+2. `/register Италия` (or the true main destination if not Italy) creates a **local** application, then `/visapilot` starts its one-applicant coordination process; send `/pilotconsent СОГЛАСЕН` if the pilot scope is agreed. This does not authorise third-party data transmission.
+3. `/preparepassport` shows the supplemental RU/TR data-processing notice at [one-passport-processing-pilot.md](docs/one-passport-processing-pilot.md). Nothing is OCR'd until `/consentmrz СОГЛАСЕН`.
+4. The bot reads the **existing encrypted file inside its own process**, decrypts in memory, runs **offline Tesseract** on the ICAO TD3 machine-readable zone for JPG/PNG/PDF, validates the passport-number, birthdate and expiry check digits, and re-encrypts the resulting structured fields in the same SQLite volume. This does not use Cloud OCR, OpenAI, TinyFish, GitHub, or external visa systems.
+5. The user receives **masked** field previews, then separately verifies the result against their passport via `/confirmprofile`. `/mrzstatus` reports readiness without showing the full MRZ or passport number. OCR may fail for blurred/poor-quality scans and is not proof of identity or document authenticity.
+6. `/erasepassport` removes encrypted original passport, encrypted derived fields, original consent and OCR purpose consent; hourly cleanup also purges derived fields on document expiry or replacement.
+
+**External registration/booking is still NOT connected.** For real iDATA Italy: https://www.idata.com.tr/ita/en/appointment-procedures and https://it-tr-appointment.idata.com.tr/en/faq. Exact passport fields, individual account, CAPTCHA and email/SMS verification are required, and extra travel details/payment may apply. No bot step currently creates an official visa account, waitlist entry, confirmed PNR or reservation. These actions require the **correct actual main trip destination**, an authorised provider workflow, separate legal basis for disclosure and the applicant's personal verification/payment actions. Do not create speculative applications in unrelated countries.
+
+The Dockerfile installs a local Tesseract binary; Pillow and pypdfium2 provide memory-only image/PDF decoding. During build/deploy check tesseract binary installation and the health of bot's polling process. No new volume, token, plaintext passport file or web endpoint is added.
