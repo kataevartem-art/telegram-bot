@@ -366,10 +366,11 @@ async def mycase(update, context, factory):
     else:
         state = "Паспорт не загружен или срок хранения завершён"
     ready, reason = is_ready()
+    personal_access = ready and allowed(update.effective_chat.id)
     await update.effective_message.reply_text(
         "🗂 Состояние досье: 1 заявитель\n"
         f"🔐 Паспорт: {state}\n"
-        f"⚙️ Приём документов: {'включён' if ready else 'не настроен'}\n"
+        f"⚙️ Приём документов для этого аккаунта: {'доступен' if personal_access else 'закрыт'}\n"
         "🛑 Авторегистрация в визовых центрах: НЕ ПОДКЛЮЧЕНА\n"
         "🛑 Автобронирование: НЕ ПОДКЛЮЧЕНО\n"
         "📡 Реальные слоты: проверяются только при наличии разрешённого источника.\n"
