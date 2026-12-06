@@ -38,7 +38,7 @@ COUNTRY_DATA = {
     "Эстония": ("VFS Global", "https://visa.vfsglobal.com/tur/en/est"),
     "Финляндия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/fin"),
     "Германия": ("iDATA", "https://www.idata.com.tr/deutsch/en"),
-    "Греция": ("Kosmos Vize", "https://web01.kosmosvize.com.tr/"),
+    "Греция": ("Kosmos Vize", "https://www.kosmosvize.com.tr/tr-tr/randevual"),
     "Исландия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/dnk"),
     "Италия": ("iDATA", "https://it-tr-appointment.idata.com.tr/en"),
     "Латвия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/lva"),
@@ -166,6 +166,10 @@ async def waitlists(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 APPOINTMENT_NOTES = {
+    "Греция": "Kosmos Vize требует сначала заполнить индивидуальную визовую "
+               "анкету, затем оформлять запись. Выбирай центр Антальи "
+               "в консульском округе Измира; запись без анкеты недоступна. "
+               "Работу сайта и наличие дат проверяй непосредственно у оператора.",
     "Италия": "Каждый заявитель регистрируется отдельно и оформляет "
                "одну индивидуальную запись в iDATA. Не создавайте групповую "
                "заявку. Логины, пароли и паспортные данные не пересылайте в бота.",
