@@ -16,8 +16,9 @@ from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import httpx
+import applicant_intake as intake
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
 LOG = logging.getLogger("visa_bot")
 TZ = ZoneInfo("Europe/Istanbul")
@@ -374,6 +375,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"🌍 {len(COUNTRY_DATA)} направления Шенгена с подтверждённым пунктом подачи.\n\n"
         "🗓 /book — открыть официальную запись по любой стране.\n"
         "📨 /waitlists — действующие официальные очереди.\n"
+        "🗂 /apply — защищённое досье (после настройки оператором).\n"
         "🔎 /countries — все направления.\n"
         "⚠️ Данные о свободных датах ЕЩЁ НЕ ПОДКЛЮЧЕНЫ. "
         "Бот не регистрирует в очередях, не бронирует "
@@ -390,6 +392,9 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/country Италия — выбрать одну страну\n"
         "/book — ссылки на запись с кнопками\n"
         "/waitlists — официальные очереди ожидания\n"
+        "/apply — подготовить индивидуальное досье\n"
+        "/mycase — статус и срок хранения паспорта\n"
+        "/erasepassport — удалить паспорт и согласие\n"
         "/book Италия — открыть ссылку для конкретной страны\n"
         "/centres — центры подачи\n"
         "/links — официальные сайты\n"
@@ -564,6 +569,35 @@ async def revokeadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.execute("DELETE FROM admins WHERE user_id=?", (int(context.args[0]),))
     await update.message.reply_text("Права администратора отозваны.")
 
+async def begin_application(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await intake.apply(update, context, connection)
+
+
+async def accept_privacy(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await intake.consent(update, context, connection)
+
+
+async def passport_file(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await intake.passport_upload(update, context, connection)
+
+
+async def mycase(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await intake.mycase(update, context, connection)
+
+
+async def erasepassport(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await intake.erasepassport(update, context, connection)
+
+
+async def cleanup_passports(context: ContextTypes.DEFAULT_TYPE):
+    try:
+        n = intake.expire_old_documents(connection)
+        if n:
+            LOG.info("Purged expired encrypted applicant documents: %s", n)
+    except Exception:
+        LOG.exception("Unable to purge expired applicant documents")
+
+
 async def configure_commands(app: Application):
     await app.bot.set_my_commands([
         BotCommand("start", "Включить уведомления"),
@@ -572,6 +606,9 @@ async def configure_commands(app: Application):
         BotCommand("centres", "Города подачи виз"),
         BotCommand("book", "Записаться на подачу"),
         BotCommand("waitlists", "Очереди ожидания записи"),
+        BotCommand("apply", "Защищённое досье заявителя"),
+        BotCommand("mycase", "Состояние досье"),
+        BotCommand("erasepassport", "Удалить данные паспорта"),
         BotCommand("links", "Официальные сайты записи"),
         BotCommand("check", "Проверить наличие источника"),
         BotCommand("id", "Мой Telegram ID"),
@@ -588,6 +625,7 @@ def main():
     if not TOKEN:
         raise SystemExit("TELEGRAM_BOT_TOKEN не задан в Railway Variables")
     init_db()
+    intake.init_db(connection)
     # Restore owner notifications if Railway uses temporary disk storage.
     with connection() as conn:
         valid_countries = list(COUNTRY_DATA) + ["Все"]
@@ -605,15 +643,19 @@ def main():
     commands = {
         "start": start, "help": help_cmd, "status": status, "countries": countries,
         "country": choose_country, "centres": centres, "book": book,
-        "waitlists": waitlists,
+        "waitlists": waitlists, "apply": begin_application,
+        "consent": accept_privacy, "mycase": mycase,
+        "erasepassport": erasepassport,
         "links": links, "id": identity,
         "stop": stop, "check": check, "testalert": testalert,
         "grantadmin": grantadmin, "revokeadmin": revokeadmin,
     }
     for name, handler in commands.items():
         app.add_handler(CommandHandler(name, handler))
+    app.add_handler(MessageHandler(filters.Document.ALL | filters.PHOTO, passport_file))
     if FEED_URL:
         app.job_queue.run_repeating(job, interval=CHECK_SECONDS, first=10)
+    app.job_queue.run_repeating(cleanup_passports, interval=24 * 3600, first=60)
     LOG.info("Starting Antalya visa alerts. Feed configured: %s. Owner IDs: %s",
              bool(FEED_URL), bool(OWNER_IDS))
     app.run_polling(drop_pending_updates=True)
