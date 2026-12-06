@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import applicant_intake as intake
+import passport_pilot as passport_mrz
 import applicant_cases as cases
 import booking_pilot as pilot
 import official_schedule_reminders as bls_reminders
@@ -425,6 +426,9 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/clearprogress — удалить личные отметки об этих этапах\n"
         "/cancelapplication — удалить заявку из сервиса\n"
         "/mycase — статус и срок хранения паспорта\n"
+        "/mrzcheck — локальная проверка ранее загруженного паспорта\n"
+        "/mrzconsent СОГЛАСЕН — согласие на чтение MRZ\n"
+        "/mrzreset — отозвать согласие на распознавание\n"
         "/erasepassport — удалить паспорт и согласие\n"
         "/book Италия — открыть ссылку для конкретной страны\n"
         "/centres — центры подачи\n"
@@ -671,6 +675,18 @@ async def bls_reminder_job(context: ContextTypes.DEFAULT_TYPE):
         LOG.exception("Unable to send schedule reminders")
 
 
+async def mrz_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await passport_mrz.status(update, context, connection)
+
+
+async def mrz_consent(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await passport_mrz.consent(update, context, connection)
+
+
+async def mrz_reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await passport_mrz.reset(update, context, connection)
+
+
 async def begin_application(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.apply(update, context, connection)
 
@@ -689,6 +705,7 @@ async def mycase(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def erasepassport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.erasepassport(update, context, connection)
+    passport_mrz.clear_consent(connection, update.effective_chat.id)
 
 
 async def ask_ai(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -743,6 +760,9 @@ async def configure_commands(app: Application):
         BotCommand("clearprogress", "Сбросить мои отметки"),
         BotCommand("cancelapplication", "Удалить заявку"),
         BotCommand("mycase", "Состояние досье"),
+        BotCommand("mrzcheck", "Локальная проверка паспорта"),
+        BotCommand("mrzconsent", "Согласие на чтение MRZ"),
+        BotCommand("mrzreset", "Отозвать согласие на распознавание"),
         BotCommand("erasepassport", "Удалить данные паспорта"),
         BotCommand("links", "Официальные сайты записи"),
         BotCommand("check", "Проверить наличие источника"),
@@ -761,6 +781,7 @@ def main():
         raise SystemExit("TELEGRAM_BOT_TOKEN не задан в Railway Variables")
     init_db()
     intake.init_db(connection)
+    passport_mrz.init_db(connection)
     cases.init_db(connection)
     pilot.init_db(connection)
     bls_reminders.init_db(connection)
@@ -797,6 +818,9 @@ def main():
         "clearprogress": clear_provider_progress,
         "cancelapplication": cancel_application,
         "consent": accept_privacy, "mycase": mycase,
+        "mrzcheck": mrz_status,
+        "mrzconsent": mrz_consent,
+        "mrzreset": mrz_reset,
         "erasepassport": erasepassport,
         "links": links, "id": identity,
         "stop": stop, "check": check, "testalert": testalert,
