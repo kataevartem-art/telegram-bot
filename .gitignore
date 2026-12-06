@@ -1,4 +1,6 @@
-template-config.json
-template-meta.json
+.env
+*.sqlite3
+*.sqlite3-*
 __pycache__/
+.pytest_cache/
 .venv/
