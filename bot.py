@@ -19,6 +19,7 @@ import httpx
 import applicant_intake as intake
 import applicant_cases as cases
 import booking_pilot as pilot
+import passport_pilot as mrz_pilot
 import official_schedule_reminders as bls_reminders
 import visa_ai
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -384,6 +385,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🤖 /ask Вопрос — GPT-консультант по визам.\n"
         "📝 /register Италия — создать индивидуальную заявку в сервисе.\n"
         "🧭 /visapilot — запустить опыт с уже загруженным паспортом.\n"
+        "🛂 /preparepassport — обработать сохранённый паспорт внутри сервера.\n"
         "🧾 /providerprogress — ручные отметки регистрации у оператора.\n"
         "📋 /application — посмотреть заявку и статус записи.\n"
         "📅 /slotwindow — задать подходящие даты подачи.\n"
@@ -416,6 +418,10 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/visapilot — проверить сохранённый паспорт для одной заявки\n"
         "/pilotconsent СОГЛАСЕН — согласие на индивидуальный пилот\n"
         "/pilotstatus — статус пилотного бронирования\n"
+        "/preparepassport — новая цель: локальное распознавание существующего паспорта\n"
+        "/consentmrz СОГЛАСЕН — отдельное согласие на распознавание MRZ\n"
+        "/confirmprofile — проверить и подтвердить черновик паспортных полей\n"
+        "/mrzstatus — состояние зашифрованного черновика\n"
         "/pilotcancel — отменить пилот, не удаляя паспорт\n"
         "/slotwindow ГГГГ-ММ-ДД ГГГГ-ММ-ДД — желаемый период подачи\n"
         "/clearwindow — снять фильтр периода подачи\n"
@@ -636,6 +642,22 @@ async def clear_provider_progress(update: Update, context: ContextTypes.DEFAULT_
     await cases.clear_progress_cmd(update, context, connection)
 
 
+async def prepare_existing_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await mrz_pilot.prepare_cmd(update, context, connection)
+
+
+async def consent_for_mrz(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await mrz_pilot.consent_mrz_cmd(update, context, connection)
+
+
+async def confirm_extracted_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await mrz_pilot.confirm_cmd(update, context, connection)
+
+
+async def local_mrz_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await mrz_pilot.status_cmd(update, context, connection)
+
+
 async def visa_pilot_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await pilot.pilot_start(update, context, connection, COUNTRY_DATA)
 
@@ -688,6 +710,9 @@ async def mycase(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def erasepassport(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type != "private":
+        return
+    mrz_pilot.purge(connection, update.effective_chat.id)
     await intake.erasepassport(update, context, connection)
 
 
@@ -711,6 +736,7 @@ async def ask_ai(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def cleanup_passports(context: ContextTypes.DEFAULT_TYPE):
     try:
         n = intake.expire_old_documents(connection)
+        mrz_pilot.purge_expired(connection)
         if n:
             LOG.info("Purged expired encrypted applicant documents: %s", n)
     except Exception:
@@ -732,6 +758,10 @@ async def configure_commands(app: Application):
         BotCommand("register", "Создать индивидуальную заявку"),
         BotCommand("application", "Состояние моей заявки"),
         BotCommand("visapilot", "Проба с моим сохранённым паспортом"),
+        BotCommand("preparepassport", "Локально обработать уже загруженный паспорт"),
+        BotCommand("consentmrz", "Согласие на MRZ-распознавание"),
+        BotCommand("confirmprofile", "Подтвердить данные паспорта"),
+        BotCommand("mrzstatus", "Статус локального распознавания"),
         BotCommand("pilotconsent", "Подтверждение личного визового пилота"),
         BotCommand("pilotstatus", "Статус пробного бронирования"),
         BotCommand("pilotcancel", "Отменить пилот"),
@@ -763,6 +793,7 @@ def main():
     intake.init_db(connection)
     cases.init_db(connection)
     pilot.init_db(connection)
+    mrz_pilot.init_db(connection)
     bls_reminders.init_db(connection)
     # Restore owner notifications if Railway uses temporary disk storage.
     with connection() as conn:
@@ -783,6 +814,10 @@ def main():
         "status": status, "countries": countries,
         "country": choose_country, "centres": centres, "book": book,
         "waitlists": waitlists, "apply": begin_application,
+        "preparepassport": prepare_existing_passport,
+        "consentmrz": consent_for_mrz,
+        "confirmprofile": confirm_extracted_profile,
+        "mrzstatus": local_mrz_status,
         "spainreminders": spain_reminders_enable,
         "stopspainreminders": spain_reminders_disable,
         "register": register_application, "application": application_status,
