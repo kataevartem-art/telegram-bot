@@ -655,7 +655,7 @@ def main():
     app.add_handler(MessageHandler(filters.Document.ALL | filters.PHOTO, passport_file))
     if FEED_URL:
         app.job_queue.run_repeating(job, interval=CHECK_SECONDS, first=10)
-    app.job_queue.run_repeating(cleanup_passports, interval=24 * 3600, first=60)
+    app.job_queue.run_repeating(cleanup_passports, interval=3600, first=60)
     LOG.info("Starting Antalya visa alerts. Feed configured: %s. Owner IDs: %s",
              bool(FEED_URL), bool(OWNER_IDS))
     app.run_polling(drop_pending_updates=True)
