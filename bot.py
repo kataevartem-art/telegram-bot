@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import applicant_intake as intake
+import applicant_cases as cases
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
 
@@ -374,6 +375,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📱 Каждый человек нажимает /start со своего Telegram-аккаунта.\n"
         f"🌍 {len(COUNTRY_DATA)} направления Шенгена с подтверждённым пунктом подачи.\n\n"
         "🗓 /book — открыть официальную запись по любой стране.\n"
+        "📝 /register Италия — создать индивидуальную заявку в сервисе.\n"
+        "📋 /application — посмотреть заявку и статус записи.\n"
         "📨 /waitlists — действующие официальные очереди.\n"
         "🗂 /apply — защищённое досье (после настройки оператором).\n"
         "🔎 /countries — все направления.\n"
@@ -393,6 +396,9 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/book — ссылки на запись с кнопками\n"
         "/waitlists — официальные очереди ожидания\n"
         "/apply — подготовить индивидуальное досье\n"
+        "/register Италия — зарегистрировать заявку в нашем сервисе\n"
+        "/application — номер заявки и статус внешней регистрации\n"
+        "/cancelapplication — удалить заявку из сервиса\n"
         "/mycase — статус и срок хранения паспорта\n"
         "/erasepassport — удалить паспорт и согласие\n"
         "/book Италия — открыть ссылку для конкретной страны\n"
@@ -569,6 +575,18 @@ async def revokeadmin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         conn.execute("DELETE FROM admins WHERE user_id=?", (int(context.args[0]),))
     await update.message.reply_text("Права администратора отозваны.")
 
+async def register_application(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.register_cmd(update, context, connection, ALIASES, COUNTRY_DATA)
+
+
+async def application_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.application_cmd(update, context, connection, COUNTRY_DATA)
+
+
+async def cancel_application(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.cancel_cmd(update, context, connection)
+
+
 async def begin_application(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.apply(update, context, connection)
 
@@ -607,6 +625,9 @@ async def configure_commands(app: Application):
         BotCommand("book", "Записаться на подачу"),
         BotCommand("waitlists", "Очереди ожидания записи"),
         BotCommand("apply", "Защищённое досье заявителя"),
+        BotCommand("register", "Создать индивидуальную заявку"),
+        BotCommand("application", "Состояние моей заявки"),
+        BotCommand("cancelapplication", "Удалить заявку"),
         BotCommand("mycase", "Состояние досье"),
         BotCommand("erasepassport", "Удалить данные паспорта"),
         BotCommand("links", "Официальные сайты записи"),
@@ -626,6 +647,7 @@ def main():
         raise SystemExit("TELEGRAM_BOT_TOKEN не задан в Railway Variables")
     init_db()
     intake.init_db(connection)
+    cases.init_db(connection)
     # Restore owner notifications if Railway uses temporary disk storage.
     with connection() as conn:
         valid_countries = list(COUNTRY_DATA) + ["Все"]
@@ -644,6 +666,8 @@ def main():
         "start": start, "help": help_cmd, "status": status, "countries": countries,
         "country": choose_country, "centres": centres, "book": book,
         "waitlists": waitlists, "apply": begin_application,
+        "register": register_application, "application": application_status,
+        "cancelapplication": cancel_application,
         "consent": accept_privacy, "mycase": mycase,
         "erasepassport": erasepassport,
         "links": links, "id": identity,
