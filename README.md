@@ -82,3 +82,17 @@ Never put real Telegram tokens or credentials in public GitHub. Previous templat
 Without SLOTS_FEED_URL, the app is not querying actual visa appointment inventories. There is currently no officially approved slot feed connected. The bot can send genuine new-slot alerts ONLY when a trusted authorised external provider supplies an HTTPS JSON object with a slots array. Each item must contain country, city=Antalya, date (YYYY-MM-DD), time (HH:MM), pair_available=true, and an official booking_url. pair_available=true must attest availability for two applicants. Alerts are preliminary; the official portal decides whether the appointments are still bookable. The bot itself cannot reserve an appointment.
 
 To test: python -m pip install -r requirements.txt && python -m unittest discover -s tests -v
+
+
+## Official appointment queues (as of December 2026)
+
+Send `/waitlists` to the Telegram bot to see the official guidance and visit the provider's own website. This is the best way to start real appointment allocation in countries that no longer use a simple open calendar:
+
+- **Germany:** [iDATA queue](https://idata.com.tr/deutsch/en/faqs); appointment assignment must be confirmed within 48 hours, per iDATA FAQ.
+- **Denmark:** [VFS waiting list](https://visa.vfsglobal.com/tur/en/dnk/news/waitlist-for-visa-appointments), operating from 17 November 2026; official email requires confirmation and online service-fee payment within 48 hours.
+- **Sweden:** [VFS tourist-visa waitlist](https://visa.vfsglobal.com/tur/en/swe/news/tourist-visa-appointments) operating from 25 November 2026; confirmation and payment within 48 hours.
+- **Netherlands:** [VFS waitlist](https://visa.vfsglobal.com/tur/en/nld/news/waitlist-system) can be used when there are no appointment slots.
+- **Czechia:** [VFS waiting list](https://visa.vfsglobal.com/tur/en/cze/news/waiting-list-process) for certain visa categories.
+- **Italy:** [iDATA registration guide](https://www.idata.com.tr/ita/en/appointment-procedures), including adding another applicant using their registration number.
+
+**Security:** The Telegram bot does NOT read email inboxes, register applicants in the waitlist, reserve appointments, make payments, bypass anti-bot checks, or claim that a waitlist registration is a confirmed appointment. The user must register and check official emails, including spam. The `/waitlists` command is instructional; it does not replace live availability feeds.
