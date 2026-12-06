@@ -210,3 +210,19 @@ Any Telegram user may create one individual **local** case by sending `/register
 **Privacy and operational boundary:** Public case registration stores only a Telegram chat ID, selected destination, internal case ID and timestamps. No passport scans, legal names, dates of birth, passwords, or OTP codes are recorded by this feature. The Telegram `/apply` passport intake continues to require the private allowlist and explicit consent. The main website does not accept passports. An internal case ID is **not** a visa-centre account, official waitlist entry or booking confirmation. Every external step remains `NOT_CONNECTED` until a specific provider's authenticated, permitted integration is available.
 
 A technical integration and Turkish outreach letter are in [provider-integration-plan.md](docs/provider-integration-plan.md). Never convert internal application state to BOOKED without an independently verified reference from the relevant official operator.
+
+
+## Public passport uploads — safeguarded rollout, NOT YET ENABLED
+
+All Telegram users can already create an internal Visa Slots Antalya case using `/register`. Upload of genuine passport images is still restricted to individually allowed test accounts.
+
+The public-intake implementation can be activated only after the data controller has independently verified a lawful mechanism for **ongoing** cross-border processing/transfers, a separately reviewed public privacy notice has been published, and the upload channel's security has been independently assessed. A Telegram bot chat is not end-to-end encrypted, even when its backend encrypts files after Telegram delivers them.
+
+Public-mode controls (all disabled unless explicitly provided and verified):
+- `PASSPORT_PUBLIC_INTAKE_ENABLED=false` — closed to the general public.
+- `PASSPORT_TRANSFER_MECHANISM_REVIEWED=false` — operator attestations must reflect actual completed legal review, not just a checkbox.
+- `PASSPORT_PUBLIC_PRIVACY_NOTICE_URL` — a final, HTTPS, non-pilot privacy notice.
+
+Public users, once lawfully enabled, must consent to a separate version; a pilot consent cannot be silently reused. The code caps the number of simultaneously stored passport files to 75, requires at least 100 MB free space plus buffer, supports a max 6 MB file, and applies a seven-day expiration. Such controls are necessary but **not sufficient** for a public-production security or compliance certification.
+
+Refer to [mass passport intake checklist](docs/public-passport-launch-checklist.md) for legal, security, breach response and separate HTTPS upload steps. Do not set the public flags to true until the checklist is satisfied.
