@@ -37,7 +37,7 @@
 
 Внутри сервера файл шифруется перед записью на постоянный диск; имя файла не содержит имени заявителя или паспортного номера. Исходное сообщение бот пытается удалить из Telegram-чата после успешной записи. При этом копии на стороне Telegram могут сохраниться.
 
-Срок хранения файла на управляемом диске — **не более семи дней**. Удаление запускается автоматически не реже одного раза в сутки после истечения срока. Пользователь может потребовать более раннего удаления командой `/erasepassport`. Эта команда удаляет зашифрованный файл и запись о согласии из базы бота. Копии в инфраструктуре Telegram и резервных копиях третьих сторон не контролируются этим действием.
+Срок действия загруженного файла — **семь дней**; по истечении этого срока он подлежит удалению при ближайшей автоматической проверке (проверка проводится каждый час), либо раньше по команде пользователя. Пользователь может потребовать более раннего удаления командой `/erasepassport`. Эта команда удаляет зашифрованный файл и запись о согласии из базы бота. Копии в инфраструктуре Telegram и резервных копиях третьих сторон не контролируются этим действием.
 
 ## 6. Права участника
 
@@ -59,4 +59,4 @@ Bu işlem yalnızca davetli yetişkinlerin kendi belgeleriyle gerçekleştirdiğ
 
 Telegram bot sohbetleri uçtan uca şifreli değildir; Telegram kopyaları kalabilir. Railway sunucusu ABD'de (iad) bulunmaktadır. Bu nedenle yurt dışına veri aktarımı gündeme gelebilir; sürekli veya kamuya açık kullanım için 6698 sayılı Kanun'un 9. maddesi kapsamında ayrıca hukuki değerlendirme ve uygun güvenceler gereklidir.
 
-Belge sunucuda şifrelenir, en fazla 7 gün tutulur ve `/erasepassport` ile daha erken silinebilir. Belgeler vize operatörlerine gönderilmez; vize randevusu otomatik olarak alınmaz. Bilgi, erişim, silme ve diğer 11. madde talepleri için: kataev.artem@gmail.com. Uygulamayı test etmek için gerçek pasaport yerine örnek belge kullanılması önerilir.
+Belge sunucuda şifrelenir, 7 günün sonunda saatlik kontroller ile silinir ve `/erasepassport` ile daha erken silinebilir. Belgeler vize operatörlerine gönderilmez; vize randevusu otomatik olarak alınmaz. Bilgi, erişim, silme ve diğer 11. madde talepleri için: kataev.artem@gmail.com. Uygulamayı test etmek için gerçek pasaport yerine örnek belge kullanılması önerilir.
