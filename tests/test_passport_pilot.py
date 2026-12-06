@@ -18,7 +18,7 @@ import passport_pilot as pilot
 
 
 SAMPLE_1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
-SAMPLE_2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
+SAMPLE_2 = "L898902C36UTO7408122F3204153ZE184226B<<<<<10"
 
 
 class Td3ParserTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class Td3ParserTests(unittest.TestCase):
         self.assertEqual(data["passport_number"], "L898902C3")
         self.assertEqual(data["nationality"], "UTO")
         self.assertEqual(data["birth_date"], "1974-08-12")
-        self.assertEqual(data["expiry_date"], "2012-04-15")
+        self.assertEqual(data["expiry_date"], "2032-04-15")
 
     def test_invalid_check_digit_never_stored(self):
         bad = SAMPLE_2[:9] + "0" + SAMPLE_2[10:]
