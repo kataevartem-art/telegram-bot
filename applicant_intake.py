@@ -445,7 +445,7 @@ def erase(factory, chat_id):
         ).fetchone()
         conn.execute("DELETE FROM encrypted_passports WHERE chat_id=?", (chat_id,))
         conn.execute("DELETE FROM passport_consents WHERE chat_id=?", (chat_id,))
-        conn.execute("DELETE FROM passport_upload_attempts WHERE chat_id=?", (chat_id,))
+        # Minimal anti-abuse timestamps expire after 24h, even when the passport is deleted.
     if row:
         Path(row["path"]).unlink(missing_ok=True)
 
