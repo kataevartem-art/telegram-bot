@@ -40,7 +40,7 @@ COUNTRY_DATA = {
     "Германия": ("iDATA", "https://www.idata.com.tr/deutsch/en"),
     "Греция": ("Kosmos Vize", "https://web01.kosmosvize.com.tr/"),
     "Исландия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/dnk"),
-    "Италия": ("iDATA", "https://www.idata.com.tr/ita/en"),
+    "Италия": ("iDATA", "https://it-tr-appointment.idata.com.tr/en"),
     "Латвия": ("VFS Global", "https://visa.vfsglobal.com/tur/en/lva"),
     "Литва": ("VFS Global", "https://visa.vfsglobal.com/tur/en/ltu"),
     "Люксембург": ("VFS Global", "https://visa.vfsglobal.com/tur/en/lux"),
@@ -126,11 +126,11 @@ WAITLISTS = {
                 "по письму и на сайте VFS.",
     },
     "Италия": {
-        "label": "iDATA: личный кабинет и запись на двоих",
-        "url": "https://www.idata.com.tr/ita/en/appointment-procedures",
-        "note": "Создайте личные кабинеты заявителей и проверяйте доступные "
-                "даты. Для добавления второго заявителя система может "
-                "потребовать его регистрационный номер.",
+        "label": "iDATA: два взрослых аккаунта и групповая запись",
+        "url": "https://it-tr-appointment.idata.com.tr/en/membership/register",
+        "note": "Каждый взрослый заявитель создаёт отдельный аккаунт. "
+                "Для совместной записи используется регистрационный номер второго "
+                "заявителя. После выбора даты нужно подтвердить и оплатить запись.",
     },
 }
 
@@ -165,6 +165,10 @@ async def waitlists(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 APPOINTMENT_NOTES = {
+    "Италия": "Для двух взрослых нужны отдельные личные кабинеты iDATA. "
+               "Внутри записи можно добавить второго человека по его "
+               "регистрационному номеру. Логины, пароли, паспортные данные "
+               "не присылай в Telegram-бота.",
     "Испания": "BLS может потребовать распознавание лица. Каждому взрослому нужна отдельная запись.",
     "Дания": "Для некоторых типов виз действует очередь VFS; проверь условия перед записью.",
     "Германия": "Для некоторых категорий запись через очередь iDATA.",
