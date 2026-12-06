@@ -197,8 +197,8 @@ async def status(update, context, factory):
             "НЕ передаются в OpenAI, TinyFish или визовые системы. "
             "Ничего не регистрируется автоматически.\n\n"
             "Если согласен именно на такое распознавание СВОЕГО "
-            "документа, отправь /pilotconsent СОГЛАСЕН. "
-            "Отозвать разрешение: /pilotreset."
+            "документа, отправь /mrzconsent СОГЛАСЕН. "
+            "Отозвать разрешение: /mrzreset."
         )
         return
     await update.effective_message.reply_text(
@@ -248,7 +248,7 @@ async def consent(update, context, factory):
         return
     if [x.casefold() for x in context.args] != ["согласен"]:
         await update.effective_message.reply_text(
-            "Для согласия на локальное чтение MRZ: /pilotconsent СОГЛАСЕН."
+            "Для согласия на локальное чтение MRZ: /mrzconsent СОГЛАСЕН."
         )
         return
     if not intake.passport_record(factory, chat_id):
@@ -265,7 +265,7 @@ async def consent(update, context, factory):
         )
     await update.effective_message.reply_text(
         "✅ Согласие на локальное чтение MRZ зафиксировано. "
-        "Теперь отправь /pilotcheck. Отмена: /pilotreset."
+        "Теперь отправь /mrzcheck. Отмена: /mrzreset."
     )
 
 
