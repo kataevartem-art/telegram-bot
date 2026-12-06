@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import applicant_intake as intake
 import applicant_cases as cases
+import booking_pilot as pilot
 import official_schedule_reminders as bls_reminders
 import visa_ai
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -382,6 +383,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🇪🇸 /spainreminders — напоминания о плановых публикациях BLS.\n"
         "🤖 /ask Вопрос — GPT-консультант по визам.\n"
         "📝 /register Италия — создать индивидуальную заявку в сервисе.\n"
+        "🧭 /visapilot — запустить опыт с уже загруженным паспортом.\n"
         "🧾 /providerprogress — ручные отметки регистрации у оператора.\n"
         "📋 /application — посмотреть заявку и статус записи.\n"
         "📅 /slotwindow — задать подходящие даты подачи.\n"
@@ -411,6 +413,10 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/apply — подготовить индивидуальное досье\n"
         "/register Италия — зарегистрировать заявку в нашем сервисе\n"
         "/application — номер заявки и статус внешней регистрации\n"
+        "/visapilot — проверить сохранённый паспорт для одной заявки\n"
+        "/pilotconsent СОГЛАСЕН — согласие на индивидуальный пилот\n"
+        "/pilotstatus — статус пилотного бронирования\n"
+        "/pilotcancel — отменить пилот, не удаляя паспорт\n"
         "/slotwindow ГГГГ-ММ-ДД ГГГГ-ММ-ДД — желаемый период подачи\n"
         "/clearwindow — снять фильтр периода подачи\n"
         "/providerprogress — этапы личной регистрации и официальной очереди\n"
@@ -630,6 +636,22 @@ async def clear_provider_progress(update: Update, context: ContextTypes.DEFAULT_
     await cases.clear_progress_cmd(update, context, connection)
 
 
+async def visa_pilot_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.pilot_start(update, context, connection, COUNTRY_DATA)
+
+
+async def visa_pilot_consent(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.pilot_consent(update, context, connection)
+
+
+async def visa_pilot_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.pilot_status(update, context, connection, COUNTRY_DATA)
+
+
+async def visa_pilot_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await pilot.pilot_cancel(update, context, connection)
+
+
 async def spain_reminders_enable(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await bls_reminders.enable(update, context, connection)
 
@@ -709,6 +731,10 @@ async def configure_commands(app: Application):
         BotCommand("apply", "Защищённое досье заявителя"),
         BotCommand("register", "Создать индивидуальную заявку"),
         BotCommand("application", "Состояние моей заявки"),
+        BotCommand("visapilot", "Проба с моим сохранённым паспортом"),
+        BotCommand("pilotconsent", "Подтверждение личного визового пилота"),
+        BotCommand("pilotstatus", "Статус пробного бронирования"),
+        BotCommand("pilotcancel", "Отменить пилот"),
         BotCommand("slotwindow", "Период желаемой подачи на визу"),
         BotCommand("clearwindow", "Сбросить фильтр дат"),
         BotCommand("providerprogress", "Мои этапы у визового оператора"),
@@ -736,6 +762,7 @@ def main():
     init_db()
     intake.init_db(connection)
     cases.init_db(connection)
+    pilot.init_db(connection)
     bls_reminders.init_db(connection)
     # Restore owner notifications if Railway uses temporary disk storage.
     with connection() as conn:
@@ -759,6 +786,10 @@ def main():
         "spainreminders": spain_reminders_enable,
         "stopspainreminders": spain_reminders_disable,
         "register": register_application, "application": application_status,
+        "visapilot": visa_pilot_start,
+        "pilotconsent": visa_pilot_consent,
+        "pilotstatus": visa_pilot_status,
+        "pilotcancel": visa_pilot_cancel,
         "slotwindow": slotwindow, "clearwindow": clear_slotwindow,
         "providerprogress": external_provider_progress,
         "accountdone": report_provider_account,
