@@ -268,3 +268,16 @@ New, independently consented local-only document extraction:
 - Production Dockerfile installs local `tesseract-ocr-eng`, and Python uses Pillow, pytesseract and PyMuPDF. The trial remains **one applicant**. No bulk passport upload or external automatic visa booking is enabled.
 
 As of 2026-12-06, automated inspection of official iDATA Italy appointments using TinyFish reached a Cloudflare security block. No calendar/slot was shown, and no official account or appointment was created. We do not bypass CAPTCHAs, Cloudflare or applicant identity checks.
+
+
+## One stored passport → encrypted applicant draft (next pilot milestone)
+
+This extends the already-live one-user /visapilot flow. Mass passport intake stays disabled.
+
+- /mrzcheck first shows a new, specific consent prompt. /mrzconsent СОГЛАСЕН authorises local Tesseract OCR **and storing a derived encrypted profile** only in the protected bot SQLite database/volume; the purpose notice explicitly discloses the separate encrypted draft. No data leaves the bot to OCR SaaS, OpenAI, TinyFish, GitHub or official providers.
+- On successful ICAO TD3 check-digit verification, /mrzcheck stores full recognized fields only as a **Fernet-encrypted blob** linked to the current passport upload timestamp. The Telegram reply contains only masked summary data. No extracted fields are included in logs.
+- /preparedprofile displays a masked summary; /ackprofile records user acknowledgement of **only the shortened preview**, not full verification for a legal visa application. The applicant must still verify the full data through an appropriately protected interface at the official operator before submission.
+- /mrzreset revokes the separate OCR consent **and deletes the encrypted derived profile**; /erasepassport deletes it alongside the original document. Hourly maintenance purges derived profiles if the source passport was deleted, replaced or expired; derived data do not extend the original seven-day deadline.
+- Official account creation, active waitlisting, appointment availability and confirmed PNR booking are **not connected**. The user's chosen true main trip destination is required, and provider CAPTCHA/OTP/identity/payment steps are never bypassed.
+
+The encrypted data are not accessible from ChatGPT, and local OCR does not certify passport authenticity or visa eligibility.

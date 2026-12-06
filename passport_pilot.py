@@ -5,17 +5,18 @@ purpose-specific consent. Never log, publish or send full passport fields.
 """
 import asyncio
 import io
+import json
 import os
 import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 import applicant_intake as intake
 
-CONSENT_VERSION = "first-applicant-local-ocr-v1"
+CONSENT_VERSION = "first-applicant-local-ocr-and-encrypted-draft-v2"
 MRZ_WEIGHTS = (7, 3, 1)
 
 
@@ -25,6 +26,15 @@ def init_db(factory):
             """CREATE TABLE IF NOT EXISTS passport_local_ocr_consents(
                 chat_id INTEGER PRIMARY KEY, version TEXT NOT NULL,
                 consented_at TEXT NOT NULL
+            )"""
+        )
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS passport_local_mrz_profiles(
+                chat_id INTEGER PRIMARY KEY,
+                encrypted_fields BLOB NOT NULL,
+                document_uploaded_at TEXT NOT NULL,
+                stored_at TEXT NOT NULL,
+                acknowledged_at TEXT
             )"""
         )
 
@@ -41,7 +51,147 @@ def has_consent(factory, chat_id):
 def clear_consent(factory, chat_id):
     with factory() as db:
         db.execute("DELETE FROM passport_local_ocr_consents WHERE chat_id=?", (chat_id,))
+        db.execute("DELETE FROM passport_local_mrz_profiles WHERE chat_id=?", (chat_id,))
 
+
+
+def _active_source(factory, chat_id):
+    with factory() as db:
+        row = db.execute(
+            "SELECT uploaded_at,expires_at FROM encrypted_passports WHERE chat_id=?",
+            (chat_id,)
+        ).fetchone()
+    if not row:
+        return None
+    try:
+        if datetime.fromisoformat(row["expires_at"]) <= datetime.now(timezone.utc):
+            return None
+    except (ValueError, TypeError):
+        return None
+    return row
+
+
+def encrypted_draft(factory, chat_id):
+    """Return decoded fields only inside the protected bot process."""
+    if not has_consent(factory, chat_id):
+        return None
+    source = _active_source(factory, chat_id)
+    if not source:
+        return None
+    with factory() as db:
+        row = db.execute(
+            "SELECT encrypted_fields,document_uploaded_at,acknowledged_at "
+            "FROM passport_local_mrz_profiles WHERE chat_id=?", (chat_id,)
+        ).fetchone()
+    if not row or row["document_uploaded_at"] != source["uploaded_at"]:
+        return None
+    try:
+        content = Fernet(intake.config()["key"].encode("ascii")).decrypt(
+            row["encrypted_fields"]
+        )
+        fields = json.loads(content.decode("utf-8"))
+        if not isinstance(fields, dict):
+            return None
+        return {"fields": fields, "acknowledged_at": row["acknowledged_at"]}
+    except (InvalidToken, ValueError, UnicodeError, TypeError):
+        return None
+
+
+def _store_encrypted_draft(factory, chat_id, fields, source_uploaded_at):
+    source = _active_source(factory, chat_id)
+    if not source or source["uploaded_at"] != source_uploaded_at:
+        return False
+    ciphertext = Fernet(intake.config()["key"].encode("ascii")).encrypt(
+        json.dumps(fields, sort_keys=True).encode("utf-8")
+    )
+    with factory() as db:
+        db.execute(
+            "INSERT INTO passport_local_mrz_profiles("
+            "chat_id,encrypted_fields,document_uploaded_at,stored_at,acknowledged_at)"
+            " VALUES(?,?,?,?,NULL) ON CONFLICT(chat_id) DO UPDATE SET"
+            " encrypted_fields=excluded.encrypted_fields,"
+            " document_uploaded_at=excluded.document_uploaded_at,"
+            " stored_at=excluded.stored_at,acknowledged_at=NULL",
+            (chat_id, ciphertext, source_uploaded_at,
+             datetime.now(timezone.utc).isoformat())
+        )
+    return True
+
+
+async def acknowledge_profile(update, context, factory):
+    if update.effective_chat.type != "private":
+        return
+    chat_id = update.effective_chat.id
+    if chat_id not in intake.allowed_users():
+        return
+    draft = encrypted_draft(factory, chat_id)
+    if not draft:
+        await update.effective_message.reply_text(
+            "Черновик не готов. Сначала /mrzconsent СОГЛАСЕН и /mrzcheck."
+        )
+        return
+    with factory() as db:
+        db.execute(
+            "UPDATE passport_local_mrz_profiles SET acknowledged_at=? WHERE chat_id=?",
+            (datetime.now(timezone.utc).isoformat(), chat_id)
+        )
+    await update.effective_message.reply_text(
+        "✅ Получено подтверждение владельца, что показанные краткие "
+        "сведения соответствуют его паспорту. Полный текст паспортных полей "
+        "не пересылался через Telegram; это НЕ полная проверка всех знаков. "
+        "Черновик остаётся зашифрованным внутри Railway. "
+        "Перед официальной подачей потребуется отдельная проверка "
+        "полных данных в защищённой форме оператора. "
+        "Это ещё не регистрация и не бронь."
+    )
+
+
+async def prepared_profile_status(update, context, factory):
+    if update.effective_chat.type != "private":
+        return
+    chat_id = update.effective_chat.id
+    if chat_id not in intake.allowed_users():
+        return
+    draft = encrypted_draft(factory, chat_id)
+    if not draft:
+        await update.effective_message.reply_text(
+            "Черновик паспортных полей не готов либо срок хранения истёк. "
+            "Используй /mrzcheck."
+        )
+        return
+    f = draft["fields"]
+    suffix = (f.get("passport_number") or "")[-2:] or "??"
+    state = ("ПОЛУЧЕНО подтверждение краткого превью" if draft["acknowledged_at"]
+             else "ожидается подтверждение краткого превью")
+    await update.effective_message.reply_text(
+        f"🔐 MRZ-поля зашифрованы на сервере. Гражданство: "
+        f"{f.get('nationality_code','???')}, номер ********{suffix}.\n"
+        f"Статус владельца: {state}.\n"
+        "Паспорт не отправлен визовым операторам. "
+        "Полный номер здесь не показывается. "
+        "Для подтверждения краткого превью: /ackprofile. "
+        "Для отзыва: /mrzreset. Полное удаление: /erasepassport."
+    )
+
+
+def prune_stale(factory):
+    """Purge derived MRZ fields after source expiry, replacement or deletion."""
+    now = datetime.now(timezone.utc).isoformat()
+    with factory() as db:
+        stale = list(db.execute(
+            "SELECT p.chat_id FROM passport_local_mrz_profiles p "
+            "LEFT JOIN encrypted_passports d ON p.chat_id=d.chat_id "
+            "WHERE d.chat_id IS NULL OR d.uploaded_at != p.document_uploaded_at "
+            "OR d.expires_at <= ?", (now,)
+        ))
+        for r in stale:
+            db.execute(
+                "DELETE FROM passport_local_mrz_profiles WHERE chat_id=?", (r["chat_id"],)
+            )
+        db.execute(
+            "DELETE FROM passport_local_ocr_consents WHERE chat_id NOT IN "
+            "(SELECT chat_id FROM encrypted_passports)"
+        )
 
 def _checksum(field):
     alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ<"
@@ -194,9 +344,13 @@ async def status(update, context, factory):
             "🔍 ПИЛОТ: локальная проверка уже загруженного паспорта.\n"
             "Сервис расшифрует файл ТОЛЬКО в памяти Railway, попробует "
             "прочитать машинно-считываемую зону (MRZ), проверит контрольные цифры "
-            "и покажет частично скрытый результат. Изображение и паспортные поля "
+            "и покажет частично скрытый результат. Распознанные поля будут "
+            "зашифрованы и сохранены только в этом же хранилище "
+            "до удаления исходного паспорта. Изображение и паспортные поля "
             "НЕ передаются в OpenAI, TinyFish или визовые системы. "
             "Ничего не регистрируется автоматически.\n\n"
+            "Условия отдельной цели: https://github.com/kataevartem-art/telegram-bot/"
+            "blob/main/docs/privacy-notice-pilot.md\n\n"
             "Если согласен именно на такое распознавание СВОЕГО "
             "документа, отправь /mrzconsent СОГЛАСЕН. "
             "Отозвать разрешение: /mrzreset."
@@ -215,6 +369,14 @@ async def status(update, context, factory):
         )
         return
     if state == "verified":
+        source = _active_source(factory, chat_id)
+        if not source or not _store_encrypted_draft(factory, chat_id, result,
+                                                 source["uploaded_at"]):
+            await update.effective_message.reply_text(
+                "Документ был удалён или заменён во время обработки. "
+                "Черновик не сохранился. Проверь /mycase."
+            )
+            return
         suffix = result["passport_number"][-2:] if result["passport_number"] else "??"
         await update.effective_message.reply_text(
             "✅ Машинно-считываемая зона найдена; три контрольные цифры совпали.\n"
@@ -225,6 +387,9 @@ async def status(update, context, factory):
             "но не публикуются в сообщении.\n"
             "⚠️ Контрольные цифры не гарантируют корректность всего документа. "
             "Перед официальной подачей данные должны быть сверены заявителем. "
+            "Черновик паспортных полей сохранён в зашифрованном виде до "
+            "удаления исходного паспорта. Проверить /preparedprofile. "
+            "Подтвердить краткое превью: /ackprofile. "
             "Никакая запись ещё не создана."
         )
     elif state in ("missing", "expired"):
@@ -275,6 +440,6 @@ async def reset(update, context, factory):
         return
     clear_consent(factory, update.effective_chat.id)
     await update.effective_message.reply_text(
-        "✅ Согласие на распознавание отозвано. "
+        "✅ Согласие на распознавание отозвано, черновик удалён. "
         "Сам паспорт можно удалить через /erasepassport."
     )
