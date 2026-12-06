@@ -92,6 +92,78 @@ APPROVED_HOSTS = {
     "Kosmos Vize": ("kosmosvize.com.tr",),
     "BLS International": ("blsspainvisa.com", "blsslovakiavisa.com"),
 }
+WAITLISTS = {
+    "Германия": {
+        "label": "iDATA: обязательная очередь на шенген",
+        "url": "https://idata.com.tr/deutsch/en/faqs",
+        "note": "Зарегистрируйтесь в очереди iDATA. Когда назначат время, "
+                "нужно подтвердить его в течение 48 часов.",
+    },
+    "Дания": {
+        "label": "VFS: очередь с 17 ноября 2026",
+        "url": "https://visa.vfsglobal.com/tur/en/dnk/news/waitlist-for-visa-appointments",
+        "note": "Заявители на туристическую краткосрочную визу встают в очередь. "
+                "VFS присылает письмо при выделении записи; подтверждение и "
+                "оплата сервисного сбора требуются в течение 48 часов.",
+    },
+    "Швеция": {
+        "label": "VFS: туристическая очередь с 25 ноября 2026",
+        "url": "https://visa.vfsglobal.com/tur/en/swe/news/tourist-visa-appointments",
+        "note": "Для туристической краткосрочной визы запишитесь в очередь. "
+                "После письма от VFS даётся 48 часов на подтверждение и оплату.",
+    },
+    "Нидерланды": {
+        "label": "VFS: очередь, если свободных мест нет",
+        "url": "https://visa.vfsglobal.com/tur/en/nld/news/waitlist-system",
+        "note": "Официальная система VFS позволяет зарегистрироваться в "
+                "очереди, когда нет свободных дат.",
+    },
+    "Чехия": {
+        "label": "VFS: очередь для отдельных категорий",
+        "url": "https://visa.vfsglobal.com/tur/en/cze/news/waiting-list-process",
+        "note": "Для определённых категорий заявок используется очередь. "
+                "Точный срок ответа и подходящую категорию проверьте "
+                "по письму и на сайте VFS.",
+    },
+    "Италия": {
+        "label": "iDATA: личный кабинет и запись на двоих",
+        "url": "https://www.idata.com.tr/ita/en/appointment-procedures",
+        "note": "Создайте личные кабинеты заявителей и проверяйте доступные "
+                "даты. Для добавления второго заявителя система может "
+                "потребовать его регистрационный номер.",
+    },
+}
+
+async def waitlists(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    lines = [
+        "📨 ОФИЦИАЛЬНЫЕ ОЧЕРЕДИ И ПРИГЛАШЕНИЯ НА ЗАПИСЬ",
+        "📍 Анталья · 👥 2 заявителя",
+        "",
+        "Для нескольких стран доступ к записи организован через "
+        "официальную очередь, а не поиск свободной даты в календаре.",
+        "Зарегистрируйте нужного заявителя через официальный сайт "
+        "и проверяйте электронную почту, включая папку «Спам».",
+        "",
+    ]
+    keyboard = []
+    for country, details in WAITLISTS.items():
+        lines.append(f"• {country}: {details['label']}. {details['note']}")
+        keyboard.append([InlineKeyboardButton(
+            f"Инструкция: {country}", url=details["url"]
+        )])
+    lines.extend([
+        "",
+        "⚠️ Это официальные инструкции, НЕ подтверждение свободных слотов. "
+        "Письма о назначении записи приходят непосредственно от визового "
+        "оператора. Наш бот не читает вашу почту и не бронирует за вас.",
+        "Заявление подают в страну реального основного назначения поездки.",
+    ])
+    await update.message.reply_text(
+        "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(keyboard),
+    )
+
+
 APPOINTMENT_NOTES = {
     "Испания": "BLS может потребовать распознавание лица. Каждому взрослому нужна отдельная запись.",
     "Дания": "Для некоторых типов виз действует очередь VFS; проверь условия перед записью.",
@@ -281,6 +353,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📍 Только Анталья · 👥 2 заявителя\n"
         f"🌍 {len(COUNTRY_DATA)} направления Шенгена с подтверждённым пунктом подачи.\n\n"
         "🗓 /book — открыть официальную запись по любой стране.\n"
+        "📨 /waitlists — действующие официальные очереди.\n"
         "🔎 /countries — все направления.\n"
         "⚠️ Автоматическое определение реальных свободных дат ЕЩЁ НЕ ПОДКЛЮЧЕНО. "
         "Бот не бронирует и не обходит проверки сайтов."
@@ -295,6 +368,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/country Все — получать сигналы по всем странам\n"
         "/country Италия — выбрать одну страну\n"
         "/book — ссылки на запись с кнопками\n"
+        "/waitlists — официальные очереди ожидания\n"
         "/book Италия — открыть ссылку для конкретной страны\n"
         "/centres — центры подачи\n"
         "/links — официальные сайты\n"
@@ -475,6 +549,7 @@ async def configure_commands(app: Application):
         BotCommand("countries", "Доступные направления"),
         BotCommand("centres", "Города подачи виз"),
         BotCommand("book", "Записаться на подачу"),
+        BotCommand("waitlists", "Очереди ожидания записи"),
         BotCommand("links", "Официальные сайты записи"),
         BotCommand("check", "Проверить наличие источника"),
         BotCommand("id", "Мой Telegram ID"),
@@ -508,6 +583,7 @@ def main():
     commands = {
         "start": start, "help": help_cmd, "status": status, "countries": countries,
         "country": choose_country, "centres": centres, "book": book,
+        "waitlists": waitlists,
         "links": links, "id": identity,
         "stop": stop, "check": check, "testalert": testalert,
         "grantadmin": grantadmin, "revokeadmin": revokeadmin,
