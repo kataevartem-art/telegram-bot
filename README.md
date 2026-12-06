@@ -175,3 +175,30 @@ Owner settings in Railway:
 Before use: The account must read `/apply` and the notice, then explicitly issue `/consent СОГЛАСЕН`. Files are encrypted after retrieval by the bot and deleted from managed storage on command `/erasepassport` or after seven-day expiry with hourly cleanup. **Telegram can retain copies; sending a real passport to a bot is not end-to-end encrypted.** Test first with a *fictional* JPG/PDF.
 
 This pilot is NOT a regulatory approval, legal compliance certification, or public launch. Data transfer via Telegram and US-hosted Railway may trigger Türkiye KVKK Art. 9 international transfer requirements; a lawyer must review the processing/transfer mechanism before permitting unrelated members of the public. No official visa submission, queue registration, slot scraping or booking is implemented.
+
+
+## Public website — Visa Slots Antalya
+
+A second, **independent Railway service** is provided in `website/` under the same GitHub repository.
+
+- Public UI: branded Russian mobile-first landing page, 23-country search, official operator links, capability status, privacy summary.
+- One applicant per Telegram account; website CTA leads to https://t.me/Visaslotsalertbot.
+- **No passport upload or storage endpoint on the public website.** Sensitive data remain inside the access-restricted Telegram bot service and its own Railway volume; the web service must NOT receive the bot token, encryption key, or passport volume.
+- `website/countries.json` is synchronized with `bot.COUNTRY_DATA` by `tests/test_website.py`.
+- The website's `/healthz` endpoint reports `bookings: not_connected`. An online web page is NOT evidence of an operational visa booking integration.
+
+### Railway web service
+
+In the existing Railway project, create a service from the same GitHub repository and `main` branch. Its Root Directory must be `/website` so that the service builds using `website/Dockerfile`. Set Healthcheck Path to `/healthz`, then generate a public Railway domain. Do not copy passport-related environment variables to the website service.
+Locally run: `cd website && python server.py` then visit http://localhost:8080 and /healthz.
+
+### Provider-authorised registration and booking roadmap
+
+- **iDATA (Italy):** account creation requires applicant CAPTCHA and SMS/email verification; appointment flow may require payment. No authorised API is connected. https://it-tr-appointment.idata.com.tr/en/faq
+- **VFS Global:** queues and identity/facial verification may be required. No authorised booking API is connected, and checks are not bypassed.
+- **Kosmos Vize (Greece):** application form must precede booking. No authorised queue/booking API is connected. https://www.kosmosvize.com.tr/tr-tr/randevual
+- **BLS:** operator-specific rules and applicant identification apply. No authorised API is connected.
+
+Until a provider supplies a legitimate supported interface or authorisation, automated account registration and confirmed booking remain unavailable. Automatic preliminary alerts from a separately approved HTTPS JSON source remain possible via SLOTS_FEED_URL, currently not configured.
+
+Do not use this public website to collect passport images, passwords, OTP codes, biometric data or payments.
