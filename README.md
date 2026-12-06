@@ -239,3 +239,17 @@ Once legally enabled, public users will need an individual /register country cas
 ## Applicant-specific appointment date window
 
 After creating a personal case with `/register Италия`, the applicant can specify desired **visa-centre appointment dates, not travel dates** using `/slotwindow YYYY-MM-DD YYYY-MM-DD` (e.g., `/slotwindow 2027-02-01 2027-04-15`). The date window must start today or later and span no more than 365 days. Remove it with `/clearwindow` or delete the entire case with `/cancelapplication`. Preferences are stored per Telegram chat ID in SQLite; authorized feed notifications, if one is later connected, are filtered only when the incoming slot country matches the applicant's case country. No real slot feed is currently connected and the window does not register or book any appointment.
+
+## Priority: one already-encrypted passport → one real visa appointment pilot
+
+The top priority is **first verified real appointment for one person**; do not recruit public applicants until that end-to-end scenario is proven.
+
+Private owner-only commands:
+- `/visapilot` — detect the chosen main-destination country from the existing personal local case, verify that an existing encrypted passport is still present and decrypts **inside the bot process**. Does not expose plaintext, passport number or image in chat/AI/website/third-party tools.
+- `/pilotconsent СОГЛАСЕН` — explicit case-specific consent for this internal technical preparation ONLY. Does not permit exporting passport data or paying/booking with a third party.
+- `/pilotstatus` — honest pending provider account/queue/live availability status and official link.
+- `/pilotcancel` — remove the pilot coordination record without deleting the original passport.
+
+If no case exists, issue `/register <actual main destination country>` and then `/visapilot`. If passport expired, `/visapilot` fails closed. This implementation **does not claim** to finish official registration/booking or extract passport MRZ. For an external booking, a provider-authorised interface and applicant-confirmed destination/phone/email, possible CAPTCHA/OTP and official payment workflow are still needed. First navigate using the user-approved browser session, then obtain official booking reference; only after verification mark BOOKED.
+
+The single-user pilot is separate from the public passport-upload roadmap. No need to send the passport again when the original file is available on the server.
