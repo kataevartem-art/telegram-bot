@@ -202,3 +202,11 @@ Locally run: `cd website && python server.py` then visit http://localhost:8080 a
 Until a provider supplies a legitimate supported interface or authorisation, automated account registration and confirmed booking remain unavailable. Automatic preliminary alerts from a separately approved HTTPS JSON source remain possible via SLOTS_FEED_URL, currently not configured.
 
 Do not use this public website to collect passport images, passwords, OTP codes, biometric data or payments.
+
+## Public individual case registration (new)
+
+Any Telegram user may create one individual **local** case by sending `/register Италия` or another supported destination. A different Telegram account can independently create its own case. The user receives a reference `VSA-XXXXXXXXXXXX` recorded with the country, city Antalya, and timestamp in the existing Railway SQLite volume. Use `/application` to see a case's state, and `/cancelapplication` to delete the case. A country change requires cancellation and a new application. Telegram `/start` remains a separate subscription.
+
+**Privacy and operational boundary:** Public case registration stores only a Telegram chat ID, selected destination, internal case ID and timestamps. No passport scans, legal names, dates of birth, passwords, or OTP codes are recorded by this feature. The Telegram `/apply` passport intake continues to require the private allowlist and explicit consent. The main website does not accept passports. An internal case ID is **not** a visa-centre account, official waitlist entry or booking confirmation. Every external step remains `NOT_CONNECTED` until a specific provider's authenticated, permitted integration is available.
+
+A technical integration and Turkish outreach letter are in [provider-integration-plan.md](docs/provider-integration-plan.md). Never convert internal application state to BOOKED without an independently verified reference from the relevant official operator.
