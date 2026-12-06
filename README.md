@@ -2,50 +2,72 @@
 
 Bot: https://t.me/Visaslotsalertbot
 
-A Russian-language Telegram bot for appointment **notifications for 2 applicants in Antalya, Türkiye**. The code supports subscribing, choosing a country, administrator assignment, test alerts, de-duplication, and a configurable authorised HTTPS JSON slot feed.
+**Selected countries (only):** France, Switzerland, Italy and Belgium. Two applicants, **Antalya first** where an official submission centre accepts the applications. Spain is excluded.
 
-**Important: this project does not currently obtain live appointments from BLS, iDATA, VFS, or consulates.** It **does not book appointments**, bypass face checks, CAPTCHA, login, or other protections. Real alerts only start when a trustworthy, permitted data source is connected via `SLOTS_FEED_URL`. Never represent test alerts as real.
+## Which cities can be considered?
 
-## What users can do
-
-- `/start` — subscribe to alerts for 2 applicants
-- `/status` — see whether real monitoring is configured
-- `/nextspain` — next published BLS Spain slot-release date (not live availability)
-- Automatic Spain reminder on the 1st and 16th at 08:45 Türkiye time, 15 minutes before the officially announced release time. Applies to subscribers to Spain or All countries; notifications are reminders, NOT confirmations of available slots.
-- `/countries` — see currently prepared country filters
-- `/country Все` or `/country Италия` — choose alerts
-- `/links` — official informational/booking websites
-- `/check` — manually check configured authorised feed
-- `/id` — show Telegram numeric user ID
-- `/stop` — turn off alerts
-- `/testalert` — admin-only message explicitly marked as test
-- `/grantadmin 123456789` / `/revokeadmin 123456789` — owner only
-
-The prepared filters are **Spain, Italy, Netherlands, Greece, Germany, Slovakia**. They are *not* a guarantee that any country currently offers local submission in Antalya or that appointments are open. Check the consular jurisdiction and applicant eligibility for each country. Apply through the country that is the **main destination** of the actual itinerary.
-
-## Railway deployment
-
-This GitHub repository is connected to a Railway service. After the changes are merged into `main`, Railway may deploy automatically.
-
-In **Railway → telegram-bot → Variables**:
-
-| Variable | Required | Example / purpose |
+| Country | Official operator | Submission centres considered |
 | --- | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | yes | New token from @BotFather, **secret** |
-| `OWNER_IDS` | recommended | Numeric Telegram ID from `/id`, e.g. `123456789` |
-| `SLOTS_FEED_URL` | only for live alerts | Trustworthy, authorised HTTPS endpoint |
-| `SLOTS_FEED_BEARER` | optional | Bearer token to access the feed, **secret** |
-| `CHECK_EVERY_SECONDS` | optional | `300`, minimum 60 |
-| `DB_PATH` | optional | `/data/visa_slots.sqlite3` with a Railway volume mounted at `/data` |
+| France | [VFS Global](https://visa.vfsglobal.com/tur/en/fra) | Ankara and Gaziantep for Antalya residents; **no France VFS centre in Antalya** |
+| Switzerland | [VFS Global](https://visa.vfsglobal.com/tur/en/che) | Ankara and Istanbul; jurisdiction must be verified |
+| Italy | [iDATA](https://www.idata.com.tr/ita/en) | **Antalya** |
+| Belgium | [VFS Global](https://visa.vfsglobal.com/tur/en/bel) | **Antalya** |
+
+Verified in December 2026 from official visa-centre and consular sources:
+- France: https://www.france-visas.gouv.fr/en/turquie
+- France residency jurisdiction: https://visa.vfsglobal.com/tur/en/fra/apply-visa
+- Switzerland: https://visa.vfsglobal.com/tur/en/che/attend-centre
+- Italy: https://idata.com.tr/ita/en/information
+- Belgium: https://visa.vfsglobal.com/tur/en/bel/attend-centre
+
+Choosing an appointment centre depends on residence, legal status, the destination and consular jurisdiction. A Schengen application is made to the country of the **actual main destination**, not just whichever appointment becomes free first.
+
+## Current status — key limitation
+
+The Telegram bot responds to commands, stores subscriptions and can send test notifications. **It is not yet connected to any live visa-slot availability source**, so it cannot currently find real appointment openings. The app never claims that a sample alert is live. It does not book appointments or circumvent login, CAPTCHA, face verification, identity checks or payment.
+
+When a trustworthy **authorised** HTTPS JSON feed is made available, it can deliver real notifications explicitly reporting two matching appointment places. The feed source must supply validated availability.
+
+## Telegram commands
+
+- `/start` — subscribe to notifications for 2 applicants, all four countries
+- `/status` — confirm whether a real slot feed is connected
+- `/countries` — list the four configured destinations
+- `/centres` — supported visa application cities per country
+- `/country Все` — monitor all four countries
+- `/country Франция`, `/country Швейцария`, `/country Италия`, `/country Бельгия` — select one
+- `/links` — official websites
+- `/check` — query the connected authorised source (when configured)
+- `/id` — show numeric Telegram ID
+- `/stop` — unsubscribe
+- `/testalert` — administrator-only, clearly labelled test
+- `/grantadmin ID` and `/revokeadmin ID` — owner only
+
+## Railway configuration
+
+The GitHub repo is connected to Railway. Updates merged to `main` can be deployed automatically.
+
+Open Railway: https://railway.com/dashboard then `telegram-bot → Variables`.
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | yes | Secret from @BotFather; never place in GitHub |
+| `OWNER_IDS` | recommended | Numeric Telegram owner ID(s), comma-separated |
+| `SLOTS_FEED_URL` | for live data | HTTPS endpoint from a permitted provider |
+| `SLOTS_FEED_BEARER` | optional | Authentication secret for feed |
+| `CHECK_EVERY_SECONDS` | optional | Default 300 seconds, minimum 60 |
+| `DB_PATH` | optional | SQLite path, e.g. `/data/visa_slots.sqlite3` on Railway volume |
 | `LOG_LEVEL` | optional | `INFO` |
 
-Do **not** place tokens, passwords, passport details or personal data in GitHub. The old AI-chat variables `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` are unused by this implementation and can be removed from Railway if they are no longer needed.
+`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`, and `SYSTEM_PROMPT` are from the old AI-chat template and are **not used** by this bot; remove those variables if unneeded to reduce credential exposure.
 
-**Persistent data:** SQLite stores subscriptions, admins, and previously delivered alerts. Without a mounted Railway volume, redeployments may erase this database. For owner Telegram IDs specified in `OWNER_IDS`, the service recreates a subscription after a reset, but non-owner subscriptions and past delivered-alert keys are not persisted. To persist it, add a Railway volume and set `DB_PATH` to a file under its mount path. A single instance of this bot should poll the Telegram token at a time.
+The SQLite database stores subscriptions and previous alert identifiers. An ephemeral Railway instance can lose its SQLite state on redeployment. Owner IDs specified in `OWNER_IDS` are automatically added as subscribers if missing. For other subscribers and state persistence, attach a Railway volume and set `DB_PATH` under the volume mount.
 
-## Authorised data feed
+**Do not run two processes with the same Telegram token.**
 
-Configure a permitted endpoint that returns:
+## Authorised slot-feed format
+
+Example only; all values fictional, not live availability:
 
 ```json
 {
@@ -53,42 +75,20 @@ Configure a permitted endpoint that returns:
     {
       "country": "Italy",
       "city": "Antalya",
-      "date": "2099-01-15",
-      "time": "10:30",
+      "date": "2099-02-14",
+      "time": "09:30",
       "pair_available": true,
-      "booking_url": "https://www.idata.com.tr/"
+      "booking_url": "https://www.idata.com.tr/ita/en"
     }
   ]
 }
 ```
 
-The sample is **fictional**, not a real availability claim. The upstream feed must attest explicitly that **two appointments** are available. Only future dates, supported countries, and Antalya entries are considered. User-visible messages state that live availability requires confirmation on the official booking website.
+Fields are required. `pair_available: true` means the provider *explicitly attests availability for two applicants*, not merely one time slot. Supported country/city combinations are validated against the official centre list. Notification messages are preliminary and must be reconfirmed on official sites.
 
-Official entry points:
-- Spain: https://turkey.blsspainvisa.com/
-- Italy: https://www.idata.com.tr/
-- Netherlands: https://visa.vfsglobal.com/tur/en/nld/
-- Greece: https://web01.kosmosvize.com.tr/
-- Germany: https://www.idata.com.tr/
-- Slovakia: https://www.mzv.sk/
-
-## Local development
-
-Requires Python 3.11 or later.
+To run tests on a Python 3.11+ environment:
 
 ```sh
 python -m pip install -r requirements.txt
-export TELEGRAM_BOT_TOKEN='YOUR_NEW_SECRET_TOKEN'
-export OWNER_IDS='YOUR_NUMERIC_TELEGRAM_ID'
-python bot.py
+python -m unittest discover -s tests -v
 ```
-
-Do not start the same token simultaneously on Railway and locally: Telegram long polling cannot be shared between two instances. Run unit tests without a Telegram token:
-
-```sh
-python -m unittest discover -s tests
-```
-
-## Official reminder source
-
-The official BLS Spain website publishes a release schedule: 1st and 16th of each month at 09:00 Türkiye local time (as checked 2026-12-06): https://turkey.blsspainvisa.com/istanbul/english/ . The bot reminds subscribers at 08:45. This is **not** a claim that slots have been made available or that the office in Antalya has two appointments. Adults must arrange individual appointments per the BLS instructions; personal facial verification remains with the applicants.
