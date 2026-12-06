@@ -10,6 +10,7 @@ import os
 import re
 import sqlite3
 import uuid
+import applicant_cases as cases
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -23,6 +24,8 @@ CONSENT_VERSION = "2026-12-06-v1"
 PUBLIC_CONSENT_VERSION = "2026-12-06-public-v1"
 MAX_PUBLIC_DOCUMENTS = 75
 MIN_FREE_BYTES = 100 * 1024 * 1024
+MAX_PUBLIC_UPLOADS_PER_DAY = 3
+MIN_PUBLIC_UPLOAD_INTERVAL_SECONDS = 600
 
 
 def _utcnow():
@@ -34,6 +37,9 @@ def config():
         "enabled": os.getenv("PASSPORT_UPLOAD_ENABLED", "").strip().lower() == "true",
         "allowed_users": os.getenv("PASSPORT_ALLOWED_USER_IDS", "").strip(),
         "public_enabled": os.getenv("PASSPORT_PUBLIC_INTAKE_ENABLED", "").strip().lower() == "true",
+        "legal_approved": os.getenv("PASSPORT_PUBLIC_LEGAL_APPROVED", "").strip() == "approved",
+        "security_approved": os.getenv("PASSPORT_PUBLIC_SECURITY_APPROVED", "").strip() == "approved",
+        "transfer_basis": os.getenv("PASSPORT_PUBLIC_TRANSFER_BASIS", "").strip(),
         "transfer_reviewed": os.getenv("PASSPORT_TRANSFER_MECHANISM_REVIEWED", "").strip().lower() == "true",
         "public_notice": os.getenv("PASSPORT_PUBLIC_PRIVACY_NOTICE_URL", "").strip(),
         "key": os.getenv("PASSPORT_ENCRYPTION_KEY", "").strip(),
@@ -55,12 +61,29 @@ def public_intake_enabled():
     notice = urlparse(cfg["public_notice"])
     return (
         cfg["enabled"] and cfg["public_enabled"] and cfg["transfer_reviewed"]
+        and cfg["legal_approved"] and cfg["security_approved"]
+        and len(cfg["transfer_basis"]) >= 12
         and notice.scheme == "https" and bool(notice.hostname)
+        and notice.hostname not in ("example.org", "localhost")
     )
 
 
 def allowed(chat_id):
     return chat_id in allowed_users() or public_intake_enabled()
+
+
+def public_user(chat_id):
+    return chat_id not in allowed_users() and public_intake_enabled()
+
+
+def public_upload_gate(factory, chat_id):
+    if public_user(chat_id):
+        try:
+            if not cases.get_application(factory, chat_id):
+                return False, "Сначала создай личную заявку: /register Италия."
+        except sqlite3.OperationalError:
+            return False, "Невозможно проверить индивидуальную заявку."
+    return True, ""
 
 
 def notice_for(chat_id):
@@ -111,6 +134,15 @@ def init_db(factory):
                 chat_id INTEGER PRIMARY KEY, version TEXT NOT NULL,
                 consented_at TEXT NOT NULL
             )"""
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS passport_upload_attempts(
+                chat_id INTEGER NOT NULL, attempted_at TEXT NOT NULL
+            )"""
+        )
+        conn.execute(
+            """CREATE INDEX IF NOT EXISTS passport_upload_attempts_idx
+               ON passport_upload_attempts(chat_id,attempted_at)"""
         )
         conn.execute(
             """CREATE TABLE IF NOT EXISTS encrypted_passports(
@@ -170,6 +202,10 @@ async def apply(update, context, factory):
             "Не отправляй паспорт в этот чат."
         )
         return
+    permitted, why = public_upload_gate(factory, update.effective_chat.id)
+    if not permitted:
+        await update.effective_message.reply_text(why)
+        return
     ready, reason = is_ready()
     if not ready:
         await update.effective_message.reply_text(
@@ -203,8 +239,9 @@ async def apply(update, context, factory):
         "После получения бот удаляет исходное сообщение, а паспорт "
         "хранит зашифрованно на постоянном диске Railway. Это не исключает "
         "хранение копий на стороне Telegram.\n\n"
-        "Если прочитал условия и добровольно согласен, отправь "
-        "/consent СОГЛАСЕН, затем отправь изображение паспорта "
+        "Если прочитал условия и добровольно согласен, отправь " +
+        ("/consent СОГЛАСЕН СВОЙ 18+" if not pilot else "/consent СОГЛАСЕН") +
+        ", затем отправь изображение паспорта "
         "файлом (JPG, PNG или PDF, до 6 МБ).\n"
         "Для удаления файла и согласия: /erasepassport.\n"
         "⚠️ Даже после загрузки регистрация и бронирование пока не "
@@ -218,16 +255,23 @@ async def consent(update, context, factory):
     if not allowed(update.effective_chat.id):
         await update.effective_message.reply_text("🔒 Приём данных пока не открыт для этого аккаунта.")
         return
+    permitted, why = public_upload_gate(factory, update.effective_chat.id)
+    if not permitted:
+        await update.effective_message.reply_text(why)
+        return
     ready, reason = is_ready()
     if not ready:
         await update.effective_message.reply_text(
             "Нельзя принять согласие: " + reason + " Отправь /apply."
         )
         return
-    if len(context.args) != 1 or context.args[0].casefold() != "согласен":
+    required = ["согласен", "свой", "18+"] if public_user(update.effective_chat.id) else ["согласен"]
+    if [arg.casefold() for arg in context.args] != required:
         await update.effective_message.reply_text(
             "Прочитай /apply и уведомление по ссылке. "
-            "Для явного согласия отправь /consent СОГЛАСЕН."
+            "Для явного согласия отправь " +
+            ("/consent СОГЛАСЕН СВОЙ 18+" if public_user(update.effective_chat.id)
+             else "/consent СОГЛАСЕН")
         )
         return
     with factory() as conn:
@@ -242,9 +286,31 @@ async def consent(update, context, factory):
         "✅ Согласие принято для индивидуального досье. "
         "Теперь отправь ОДНО фото или файл паспорта "
         "в личный чат (JPG/PNG/PDF, до 6 МБ). "
-        "Его получит только зашифрованное хранилище бота; "
+        "Telegram получает файл до его шифрования на сервере; "
         "это не запускает регистрацию в визовых системах."
     )
+
+
+def reserve_public_upload(factory, chat_id):
+    """Rate-limit attempts before downloading a passport from Telegram."""
+    now = _utcnow()
+    cutoff = (now - timedelta(hours=24)).isoformat()
+    with factory() as conn:
+        conn.execute("DELETE FROM passport_upload_attempts WHERE attempted_at < ?", (cutoff,))
+        attempts = list(conn.execute(
+            "SELECT attempted_at FROM passport_upload_attempts "
+            "WHERE chat_id=? ORDER BY attempted_at DESC", (chat_id,)
+        ))
+        if len(attempts) >= MAX_PUBLIC_UPLOADS_PER_DAY:
+            return False, "Не более трёх попыток загрузки за 24 часа."
+        if attempts and (now - datetime.fromisoformat(
+                attempts[0]["attempted_at"])).total_seconds() < MIN_PUBLIC_UPLOAD_INTERVAL_SECONDS:
+            return False, "Между загрузками должно пройти 10 минут."
+        conn.execute(
+            "INSERT INTO passport_upload_attempts(chat_id,attempted_at) VALUES(?,?)",
+            (chat_id, now.isoformat())
+        )
+    return True, ""
 
 
 def _valid_bytes(data):
@@ -266,6 +332,10 @@ async def passport_upload(update, context, factory):
             "🔒 Для этого Telegram-аккаунта приём паспортов выключен. "
             "Файл не скачан и не сохранён."
         )
+        return
+    permitted, why = public_upload_gate(factory, update.effective_chat.id)
+    if not permitted:
+        await update.effective_message.reply_text("Паспорт НЕ скачан: " + why)
         return
     ready, reason = is_ready()
     if not ready:
@@ -302,7 +372,13 @@ async def passport_upload(update, context, factory):
         file_id = doc.file_id
     else:
         file_id = photo.file_id
+    if public_user(chat_id):
+        accepted, why = reserve_public_upload(factory, chat_id)
+        if not accepted:
+            await msg.reply_text("Файл НЕ скачан: " + why)
+            return
     cfg = config()
+    new_path = None
     try:
         data = await (await context.bot.get_file(file_id)).download_as_bytearray()
         if len(data) > MAX_DOCUMENT_SIZE or not _valid_bytes(data):
@@ -334,7 +410,9 @@ async def passport_upload(update, context, factory):
         if previous:
             Path(previous["path"]).unlink(missing_ok=True)
     except Exception:
-        LOG.exception("Failed to store encrypted applicant document")
+        if new_path is not None:
+            new_path.unlink(missing_ok=True)
+        LOG.error("Failed to store encrypted applicant document; no applicant details logged")
         await msg.reply_text(
             "Ошибка защищённого хранения. Не отправляй документ повторно, "
             "пока администратор не проверит настройки."
@@ -366,7 +444,8 @@ async def mycase(update, context, factory):
     else:
         state = "Паспорт не загружен или срок хранения завершён"
     ready, reason = is_ready()
-    personal_access = ready and allowed(update.effective_chat.id)
+    personal_access = (ready and allowed(update.effective_chat.id)
+                       and public_upload_gate(factory, update.effective_chat.id)[0])
     await update.effective_message.reply_text(
         "🗂 Состояние досье: 1 заявитель\n"
         f"🔐 Паспорт: {state}\n"
@@ -406,6 +485,8 @@ def expire_old_documents(factory):
     now = _utcnow()
     count = 0
     with factory() as conn:
+        cutoff = (now - timedelta(hours=24)).isoformat()
+        conn.execute("DELETE FROM passport_upload_attempts WHERE attempted_at < ?", (cutoff,))
         rows = list(conn.execute("SELECT chat_id,path,expires_at FROM encrypted_passports"))
         for row in rows:
             try:

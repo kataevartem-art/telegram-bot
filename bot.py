@@ -10,7 +10,7 @@ import logging
 import os
 import re
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, time as dt_time
 from pathlib import Path
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import applicant_intake as intake
 import applicant_cases as cases
+import official_schedule_reminders as bls_reminders
 import visa_ai
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
@@ -376,6 +377,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📱 Каждый человек нажимает /start со своего Telegram-аккаунта.\n"
         f"🌍 {len(COUNTRY_DATA)} направления Шенгена с подтверждённым пунктом подачи.\n\n"
         "🗓 /book — открыть официальную запись по любой стране.\n"
+        "🇪🇸 /spainreminders — напоминания о плановых публикациях BLS.\n"
         "🤖 /ask Вопрос — GPT-консультант по визам.\n"
         "📝 /register Италия — создать индивидуальную заявку в сервисе.\n"
         "📋 /application — посмотреть заявку и статус записи.\n"
@@ -400,6 +402,8 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/country Италия — выбрать одну страну\n"
         "/book — ссылки на запись с кнопками\n"
         "/waitlists — официальные очереди ожидания\n"
+        "/spainreminders — напоминания BLS (1 и 16 числа)\n"
+        "/stopspainreminders — выключить напоминания\n"
         "/apply — подготовить индивидуальное досье\n"
         "/register Италия — зарегистрировать заявку в нашем сервисе\n"
         "/application — номер заявки и статус внешней регистрации\n"
@@ -592,6 +596,25 @@ async def cancel_application(update: Update, context: ContextTypes.DEFAULT_TYPE)
     await cases.cancel_cmd(update, context, connection)
 
 
+async def spain_reminders_enable(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await bls_reminders.enable(update, context, connection)
+
+
+async def spain_reminders_disable(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await bls_reminders.disable(update, context, connection)
+
+
+async def bls_reminder_job(context: ContextTypes.DEFAULT_TYPE):
+    try:
+        count = await bls_reminders.send_scheduled_reminders(
+            context.application, connection
+        )
+        if count:
+            LOG.info("BLS calendar reminders sent: %s", count)
+    except Exception:
+        LOG.exception("Unable to send schedule reminders")
+
+
 async def begin_application(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.apply(update, context, connection)
 
@@ -647,6 +670,8 @@ async def configure_commands(app: Application):
         BotCommand("centres", "Города подачи виз"),
         BotCommand("book", "Записаться на подачу"),
         BotCommand("waitlists", "Очереди ожидания записи"),
+        BotCommand("spainreminders", "Напоминания BLS Испания"),
+        BotCommand("stopspainreminders", "Отменить напоминания BLS"),
         BotCommand("apply", "Защищённое досье заявителя"),
         BotCommand("register", "Создать индивидуальную заявку"),
         BotCommand("application", "Состояние моей заявки"),
@@ -671,6 +696,7 @@ def main():
     init_db()
     intake.init_db(connection)
     cases.init_db(connection)
+    bls_reminders.init_db(connection)
     # Restore owner notifications if Railway uses temporary disk storage.
     with connection() as conn:
         valid_countries = list(COUNTRY_DATA) + ["Все"]
@@ -690,6 +716,8 @@ def main():
         "status": status, "countries": countries,
         "country": choose_country, "centres": centres, "book": book,
         "waitlists": waitlists, "apply": begin_application,
+        "spainreminders": spain_reminders_enable,
+        "stopspainreminders": spain_reminders_disable,
         "register": register_application, "application": application_status,
         "cancelapplication": cancel_application,
         "consent": accept_privacy, "mycase": mycase,
@@ -705,6 +733,11 @@ def main():
     if FEED_URL:
         app.job_queue.run_repeating(job, interval=CHECK_SECONDS, first=10)
     app.job_queue.run_repeating(cleanup_passports, interval=3600, first=60)
+    app.job_queue.run_daily(
+        bls_reminder_job,
+        time=dt_time(hour=8, minute=50, tzinfo=TZ),
+        name="bls-spain-appointment-release-calendar"
+    )
     LOG.info("Starting Antalya visa alerts. Feed configured: %s. Owner IDs: %s",
              bool(FEED_URL), bool(OWNER_IDS))
     app.run_polling(drop_pending_updates=True)
