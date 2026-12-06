@@ -41,8 +41,8 @@ VISA_INSTRUCTIONS = (
 # Prevent common passport IDs, national IDs and personal contacts from
 # accidentally entering a model request. Attachments are handled elsewhere.
 SENSITIVE = re.compile(
-    r"(?<!\\d)\\d{9,11}(?!\\d)|[A-ZА-Я]{2}\\s?\\d{7}\\b|"
-    r"\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b",
+    r"(?<!\d)\d{9,11}(?!\d)|[A-ZА-Я]{2}\s?\d{7}\b|"
+    r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b",
     re.IGNORECASE,
 )
 
