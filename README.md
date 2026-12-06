@@ -1,64 +1,86 @@
-# Deploy and Host a Telegram Bot (Python) on Railway
+# Visa Slots Antalya — Telegram bot
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template/telegram-bot-python?referralCode=sLjDXb&utm_medium=integration&utm_source=button&utm_campaign=telegram-bot-python)
+Bot: https://t.me/Visaslotsalertbot
 
-A Python Telegram bot that is running a minute after you paste its token: commands, inline buttons, a user allowlist, and optional AI chat through any OpenAI-compatible API (OpenAI, OpenRouter, Groq, DeepSeek, a self-hosted model). It's one short file built on [python-telegram-bot](https://python-telegram-bot.org), meant to be ejected and made your own.
+A Russian-language Telegram bot for appointment **notifications for 2 applicants in Antalya, Türkiye**. The code supports subscribing, choosing a country, administrator assignment, test alerts, de-duplication, and a configurable authorised HTTPS JSON slot feed.
 
-## About Hosting a Telegram Bot
+**Important: this project does not currently obtain live appointments from BLS, iDATA, VFS, or consulates.** It **does not book appointments**, bypass face checks, CAPTCHA, login, or other protections. Real alerts only start when a trustworthy, permitted data source is connected via `SLOTS_FEED_URL`. Never represent test alerts as real.
 
-The bot uses long polling: it asks Telegram for new messages, so it needs no public domain, webhook or certificate. One small service, no database.
+## What users can do
 
-- Without an AI key it echoes what you send, so you can see it working first.
-- With `OPENAI_API_KEY` set it chats with the model, keeping the last 20 messages of each chat as context.
-- A missing or wrong token, an `@username` in the allowlist or Telegram being unreachable at start doesn't crash-loop the service: the bot waits or retries and says in its logs what to fix.
+- `/start` — subscribe to alerts for 2 applicants
+- `/status` — see whether real monitoring is configured
+- `/countries` — see currently prepared country filters
+- `/country Все` or `/country Италия` — choose alerts
+- `/links` — official informational/booking websites
+- `/check` — manually check configured authorised feed
+- `/id` — show Telegram numeric user ID
+- `/stop` — turn off alerts
+- `/testalert` — admin-only message explicitly marked as test
+- `/grantadmin 123456789` / `/revokeadmin 123456789` — owner only
 
-## Common Use Cases
+The prepared filters are **Spain, Italy, Netherlands, Slovakia**. They are *not* a guarantee that any country currently offers local submission in Antalya or that appointments are open. Check the consular jurisdiction and applicant eligibility for each country. Apply through the country that is the **main destination** of the actual itinerary.
 
-- A personal AI assistant in Telegram, on any model you choose
-- A starting point for a support, notification or community bot
-- A private bot for a family or team, locked to listed user IDs
-- Learning bot development with a working deploy from minute one
+## Railway deployment
 
-## Dependencies for Telegram Bot Hosting
+This GitHub repository is connected to a Railway service. After the changes are merged into `main`, Railway may deploy automatically.
 
-- A bot token from [@BotFather](https://t.me/BotFather) (send `/newbot`, pick a name, copy the token).
-- Optional: an API key for an OpenAI-compatible provider.
+In **Railway → telegram-bot → Variables**:
 
-### Deployment Dependencies
-
-- [python-telegram-bot docs](https://docs.python-telegram-bot.org)
-- [Telegram Bot API](https://core.telegram.org/bots/api)
-- [OpenRouter](https://openrouter.ai) for one key to many models (optional)
-
-### Implementation Details
-
-**First use:** paste the token as `TELEGRAM_BOT_TOKEN`, deploy, then open your bot in Telegram and send `/start`.
-
-**Commands:** `/start`, `/help`, `/id` (shows your Telegram user ID) and `/reset` (clears the AI's memory of this chat).
-
-**AI chat:** set `OPENAI_API_KEY`, then `OPENAI_BASE_URL` and `OPENAI_MODEL` for your provider:
-
-| Provider | `OPENAI_BASE_URL` | `OPENAI_MODEL` example |
+| Variable | Required | Example / purpose |
 | --- | --- | --- |
-| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
-| OpenRouter | `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-4.5` |
-| Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
-| DeepSeek | `https://api.deepseek.com` | `deepseek-chat` |
+| `TELEGRAM_BOT_TOKEN` | yes | New token from @BotFather, **secret** |
+| `OWNER_IDS` | recommended | Numeric Telegram ID from `/id`, e.g. `123456789` |
+| `SLOTS_FEED_URL` | only for live alerts | Trustworthy, authorised HTTPS endpoint |
+| `SLOTS_FEED_BEARER` | optional | Bearer token to access the feed, **secret** |
+| `CHECK_EVERY_SECONDS` | optional | `300`, minimum 60 |
+| `DB_PATH` | optional | `/data/visa_slots.sqlite3` with a Railway volume mounted at `/data` |
+| `LOG_LEVEL` | optional | `INFO` |
 
-Change the bot's personality with `SYSTEM_PROMPT`.
+Do **not** place tokens, passwords, passport details or personal data in GitHub. The old AI-chat variables `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` are unused by this implementation and can be removed from Railway if they are no longer needed.
 
-**Lock it down:** anyone who finds your bot can use it, and your AI key pays for it. Send `/id` to the bot, then put your numeric ID (comma-separated for several people) in `ALLOWED_USER_IDS`. An entry that isn't a number is ignored, and if none are numbers the bot answers nobody until you fix it.
+**Persistent data:** SQLite stores subscriptions, admins, and previously delivered alerts. Without a mounted Railway volume, redeployments may erase this database. To persist it, add a Railway volume and set `DB_PATH` to a file under its mount path. A single instance of this bot should poll the Telegram token at a time.
 
-**Make it yours:** eject the template in the service's settings to get your own copy of the repo. Add handlers in `main()` in `bot.py`; every push redeploys.
+## Authorised data feed
 
-Notes and limits:
+Configure a permitted endpoint that returns:
 
-- A bot token can be polled by one process at a time. Running the same token elsewhere (your laptop) makes both report `Conflict` errors.
-- Chat memory is kept in RAM and is cleared on each redeploy.
-- Messages sent while the bot is down are skipped on start, so it doesn't answer a backlog.
+```json
+{
+  "slots": [
+    {
+      "country": "Italy",
+      "city": "Antalya",
+      "date": "2099-01-15",
+      "time": "10:30",
+      "pair_available": true,
+      "booking_url": "https://www.idata.com.tr/"
+    }
+  ]
+}
+```
 
-## Why Deploy a Telegram Bot on Railway?
+The sample is **fictional**, not a real availability claim. The upstream feed must attest explicitly that **two appointments** are available. Only future dates, supported countries, and Antalya entries are considered. User-visible messages state that live availability requires confirmation on the official booking website.
 
-Railway is a singular platform to deploy your infrastructure stack. Railway will host your infrastructure so you don't have to deal with configuration, while allowing you to vertically and horizontally scale it.
+Official entry points:
+- Spain: https://turkey.blsspainvisa.com/
+- Italy: https://www.idata.com.tr/
+- Netherlands: https://visa.vfsglobal.com/
+- Slovakia: https://www.mzv.sk/
 
-By deploying a Telegram bot on Railway, you are one step closer to supporting a complete full-stack application with minimal burden. Host your servers, databases, AI agents, and more on Railway.
+## Local development
+
+Requires Python 3.11 or later.
+
+```sh
+python -m pip install -r requirements.txt
+export TELEGRAM_BOT_TOKEN='YOUR_NEW_SECRET_TOKEN'
+export OWNER_IDS='YOUR_NUMERIC_TELEGRAM_ID'
+python bot.py
+```
+
+Do not start the same token simultaneously on Railway and locally: Telegram long polling cannot be shared between two instances. Run unit tests without a Telegram token:
+
+```sh
+python -m unittest discover -s tests
+```
