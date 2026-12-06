@@ -329,6 +329,8 @@ async def run_check(app):
                 chat = sub["chat_id"]
                 if sub["country"] not in ("Все", slot["country"]):
                     continue
+                if not cases.slot_date_allowed(connection, chat, slot["country"], slot["day"]):
+                    continue
                 with connection() as conn:
                     exists = conn.execute(
                         "SELECT 1 FROM alerts_sent WHERE chat_id=? AND slot_key=?",
@@ -382,6 +384,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "📝 /register Италия — создать индивидуальную заявку в сервисе.\n"
         "🧾 /providerprogress — ручные отметки регистрации у оператора.\n"
         "📋 /application — посмотреть заявку и статус записи.\n"
+        "📅 /slotwindow — задать подходящие даты подачи.\n"
         "📨 /waitlists — действующие официальные очереди.\n"
         "🗂 /apply — защищённое досье (после настройки оператором).\n"
         "🔎 /countries — все направления.\n"
@@ -408,6 +411,8 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/apply — подготовить индивидуальное досье\n"
         "/register Италия — зарегистрировать заявку в нашем сервисе\n"
         "/application — номер заявки и статус внешней регистрации\n"
+        "/slotwindow ГГГГ-ММ-ДД ГГГГ-ММ-ДД — желаемый период подачи\n"
+        "/clearwindow — снять фильтр периода подачи\n"
         "/providerprogress — этапы личной регистрации и официальной очереди\n"
         "/accountdone — отметить созданный тобой аккаунт оператора\n"
         "/waitlistdone — отметить твоё вступление в официальную очередь\n"
@@ -593,6 +598,14 @@ async def register_application(update: Update, context: ContextTypes.DEFAULT_TYP
     await cases.register_cmd(update, context, connection, ALIASES, COUNTRY_DATA)
 
 
+async def slotwindow(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.slotwindow_cmd(update, context, connection)
+
+
+async def clear_slotwindow(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await cases.clearwindow_cmd(update, context, connection)
+
+
 async def application_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await cases.application_cmd(update, context, connection, COUNTRY_DATA)
 
@@ -696,6 +709,8 @@ async def configure_commands(app: Application):
         BotCommand("apply", "Защищённое досье заявителя"),
         BotCommand("register", "Создать индивидуальную заявку"),
         BotCommand("application", "Состояние моей заявки"),
+        BotCommand("slotwindow", "Период желаемой подачи на визу"),
+        BotCommand("clearwindow", "Сбросить фильтр дат"),
         BotCommand("providerprogress", "Мои этапы у визового оператора"),
         BotCommand("accountdone", "Я сам зарегистрировался у оператора"),
         BotCommand("waitlistdone", "Я сам вступил в официальную очередь"),
@@ -744,6 +759,7 @@ def main():
         "spainreminders": spain_reminders_enable,
         "stopspainreminders": spain_reminders_disable,
         "register": register_application, "application": application_status,
+        "slotwindow": slotwindow, "clearwindow": clear_slotwindow,
         "providerprogress": external_provider_progress,
         "accountdone": report_provider_account,
         "waitlistdone": report_provider_waitlist,
