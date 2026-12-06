@@ -6,6 +6,7 @@ This module does NOT OCR passports, fill provider forms or book appointments.
 """
 import logging
 import os
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -27,6 +28,7 @@ def _utcnow():
 def config():
     return {
         "enabled": os.getenv("PASSPORT_UPLOAD_ENABLED", "").strip().lower() == "true",
+        "allowed_users": os.getenv("PASSPORT_ALLOWED_USER_IDS", "").strip(),
         "key": os.getenv("PASSPORT_ENCRYPTION_KEY", "").strip(),
         "notice": os.getenv("PRIVACY_NOTICE_URL", "").strip(),
         "controller": os.getenv("DATA_CONTROLLER_NAME", "").strip(),
@@ -36,10 +38,21 @@ def config():
     }
 
 
+def allowed_users():
+    return {int(value) for value in re.split(r"[,;\s]+", config()["allowed_users"])
+            if value.strip().isdigit() and int(value) > 0}
+
+
+def allowed(chat_id):
+    return chat_id in allowed_users()
+
+
 def is_ready():
     cfg = config()
     if not cfg["enabled"]:
         return False, "Сбор паспортов выключен администратором."
+    if not allowed_users():
+        return False, "Не настроен список участников закрытого пилотного тестирования."
     if not cfg["controller"] or not cfg["contact"] or "@" not in cfg["contact"]:
         return False, "Не указаны ответственный за обработку и контакт для вопросов."
     parsed = urlparse(cfg["notice"])
@@ -100,6 +113,13 @@ async def apply(update, context, factory):
             "Досье доступно только в личном чате с ботом."
         )
         return
+    if not allowed(update.effective_chat.id):
+        await update.effective_message.reply_text(
+            "🔒 Приём паспортов доступен только участникам закрытого тестирования. "
+            "Документы сюда не присылай. Для удаления ранее сохранённых данных "
+            "используй /erasepassport."
+        )
+        return
     ready, reason = is_ready()
     if not ready:
         await update.effective_message.reply_text(
@@ -115,12 +135,14 @@ async def apply(update, context, factory):
         return
     cfg = config()
     await update.effective_message.reply_text(
-        "🗂 Личное досье — ОДИН заявитель.\n"
+        "🧪 ЗАКРЫТОЕ ТЕСТИРОВАНИЕ: личное досье одного заявителя.\n"
         f"Ответственный: {cfg['controller']}\n"
         f"Контакт: {cfg['contact']}\n"
         f"Условия обработки: {cfg['notice']}\n"
-        f"Срок хранения загруженного паспорта: не более {MAX_DAYS} дней.\n\n"
-        "Важно: сообщения Telegram с ботами НЕ защищены сквозным шифрованием. "
+        f"Срок действия паспорта: {MAX_DAYS} дней; удаление по ближайшей ежечасной проверке.\n\n"
+        "Важно: это пилот, не полноценный запуск для других заявителей. "
+        "Передача скана паспорта через Telegram несёт риски. "
+        "Сообщения Telegram с ботами НЕ защищены сквозным шифрованием. "
         "После получения бот удаляет исходное сообщение, а паспорт "
         "хранит зашифрованно на постоянном диске Railway. Это не исключает "
         "хранение копий на стороне Telegram.\n\n"
@@ -135,6 +157,9 @@ async def apply(update, context, factory):
 
 async def consent(update, context, factory):
     if update.effective_chat.type != "private":
+        return
+    if not allowed(update.effective_chat.id):
+        await update.effective_message.reply_text("🔒 Приём данных пока не открыт для этого аккаунта.")
         return
     ready, reason = is_ready()
     if not ready:
@@ -156,7 +181,8 @@ async def consent(update, context, factory):
             (update.effective_chat.id, CONSENT_VERSION, _utcnow().isoformat()),
         )
     await update.effective_message.reply_text(
-        "✅ Согласие принято. Теперь отправь ОДНО фото или файл паспорта "
+        "✅ Согласие принято для закрытого тестирования. "
+        "Теперь отправь ОДНО фото или файл паспорта "
         "в личный чат (JPG/PNG/PDF, до 6 МБ). "
         "Его получит только зашифрованное хранилище бота; "
         "это не запускает регистрацию в визовых системах."
@@ -175,6 +201,12 @@ async def passport_upload(update, context, factory):
     if update.effective_chat.type != "private":
         await update.effective_message.reply_text(
             "Нельзя отправлять паспорт в группу. Используй личный чат."
+        )
+        return
+    if not allowed(update.effective_chat.id):
+        await update.effective_message.reply_text(
+            "🔒 Для этого Telegram-аккаунта приём паспортов выключен. "
+            "Файл не скачан и не сохранён."
         )
         return
     ready, reason = is_ready()

@@ -156,3 +156,22 @@ For iDATA (official): https://it-tr-appointment.idata.com.tr/en/faq
 For privacy rules (official KVKK): https://www.kvkk.gov.tr/Icerik/6641/Obligation-to-inform
 
 No passport image is passed to ChatGPT or an AI model by this software.
+
+
+## Closed passport-intake pilot — 6 December 2026
+
+**Status:** restricted to the Telegram user IDs explicitly listed in `PASSPORT_ALLOWED_USER_IDS`. Other users cannot consent or upload files; uploads are rejected before downloading the attachment. Do NOT remove the allowlist for a public release.
+
+Pilot privacy notice (Russian/Turkish): https://github.com/kataevartem-art/telegram-bot/blob/main/docs/privacy-notice-pilot.md
+
+Owner settings in Railway:
+- `PASSPORT_UPLOAD_ENABLED=true` — enable only after compliance/notice configuration, application deploy and test success
+- `PASSPORT_ALLOWED_USER_IDS` — one or more numeric Telegram private chat IDs. Only allowed accounts can use `/apply`, `/consent`, and upload
+- `PRIVACY_NOTICE_URL=https://github.com/kataevartem-art/telegram-bot/blob/main/docs/privacy-notice-pilot.md`
+- `DATA_CONTROLLER_NAME`, `DATA_CONTROLLER_CONTACT` — named actual operator (do not invent)
+- `PASSPORT_ENCRYPTION_KEY` — randomly generated Fernet secret, kept only in Railway variables
+- `DB_PATH=/data/visa_slots.sqlite3`, `PASSPORT_VOLUME_MOUNT=/data`, `PASSPORT_STORAGE_DIR=/data/passports`
+
+Before use: The account must read `/apply` and the notice, then explicitly issue `/consent СОГЛАСЕН`. Files are encrypted after retrieval by the bot and deleted from managed storage on command `/erasepassport` or after seven-day expiry with hourly cleanup. **Telegram can retain copies; sending a real passport to a bot is not end-to-end encrypted.** Test first with a *fictional* JPG/PDF.
+
+This pilot is NOT a regulatory approval, legal compliance certification, or public launch. Data transfer via Telegram and US-hosted Railway may trigger Türkiye KVKK Art. 9 international transfer requirements; a lawyer must review the processing/transfer mechanism before permitting unrelated members of the public. No official visa submission, queue registration, slot scraping or booking is implemented.
