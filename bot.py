@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import applicant_intake as intake
+from secure_upload.tokens import mint as mint_secure_upload_token
 import applicant_cases as cases
 import official_schedule_reminders as bls_reminders
 import visa_ai
@@ -381,6 +382,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "🤖 /ask Вопрос — GPT-консультант по визам.\n"
         "📝 /register Италия — создать индивидуальную заявку в сервисе.\n"
         "🧾 /providerprogress — ручные отметки регистрации у оператора.\n"
+        "🔐 /secureupload — прямой HTTPS-тест без отправки документа Telegram.\n"
         "📋 /application — посмотреть заявку и статус записи.\n"
         "📨 /waitlists — действующие официальные очереди.\n"
         "🗂 /apply — защищённое досье (после настройки оператором).\n"
@@ -406,6 +408,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/spainreminders — напоминания BLS (1 и 16 числа)\n"
         "/stopspainreminders — выключить напоминания\n"
         "/apply — подготовить индивидуальное досье\n"
+        "/secureupload — закрытый тест прямой HTTPS-загрузки\n"
         "/register Италия — зарегистрировать заявку в нашем сервисе\n"
         "/application — номер заявки и статус внешней регистрации\n"
         "/providerprogress — этапы личной регистрации и официальной очереди\n"
@@ -636,6 +639,52 @@ async def bls_reminder_job(context: ContextTypes.DEFAULT_TYPE):
         LOG.exception("Unable to send schedule reminders")
 
 
+async def secure_upload_link(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Issue short-lived synthetic-document upload link to explicitly allowed pilot IDs."""
+    if update.effective_chat.type != "private":
+        return
+    chat_id = update.effective_chat.id
+    if chat_id not in intake.allowed_users():
+        await update.effective_message.reply_text(
+            "🔒 Прямой HTTPS-приём пока доступен только в закрытом "
+            "техническом тестировании. Не отправляй сюда паспорт."
+        )
+        return
+    if not cases.get_application(connection, chat_id):
+        await update.effective_message.reply_text(
+            "Сначала создай индивидуальную заявку: /register Италия."
+        )
+        return
+    url = os.getenv("UPLOAD_GATEWAY_PUBLIC_URL", "").rstrip("/")
+    secret = os.getenv("UPLOAD_GATEWAY_TOKEN_SECRET", "")
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    if not (parsed.scheme == "https" and parsed.hostname
+            and parsed.hostname.endswith(".up.railway.app")
+            and len(secret) >= 32):
+        await update.effective_message.reply_text(
+            "Шлюз прямой загрузки пока не настроен. "
+            "Паспорт не отправляй. Состояние заявки: /application."
+        )
+        return
+    try:
+        token = mint_secure_upload_token(secret, chat_id)
+    except ValueError:
+        await update.effective_message.reply_text(
+            "Шлюз прямой загрузки временно недоступен."
+        )
+        return
+    await update.effective_message.reply_text(
+        "🔐 ЗАКРЫТЫЙ ТЕХНИЧЕСКИЙ ТЕСТ HTTPS\n"
+        "Ссылка действует 10 минут, её можно использовать только один раз.\n"
+        "Это отдельный браузерный сервис: файл не передаётся через Telegram.\n"
+        "❗ Отправляй только ВЫМЫШЛЕННЫЙ тестовый JPG/PNG/PDF. "
+        "Настоящие паспорта пока не принимаются.\n"
+        "Прочитай уведомление и подтверди согласие на самой странице.\n"
+        + url + "/u/" + token
+    )
+
+
 async def begin_application(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await intake.apply(update, context, connection)
 
@@ -694,6 +743,7 @@ async def configure_commands(app: Application):
         BotCommand("spainreminders", "Напоминания BLS Испания"),
         BotCommand("stopspainreminders", "Отменить напоминания BLS"),
         BotCommand("apply", "Защищённое досье заявителя"),
+        BotCommand("secureupload", "Тестовый прямой HTTPS-приём"),
         BotCommand("register", "Создать индивидуальную заявку"),
         BotCommand("application", "Состояние моей заявки"),
         BotCommand("providerprogress", "Мои этапы у визового оператора"),
@@ -741,6 +791,7 @@ def main():
         "status": status, "countries": countries,
         "country": choose_country, "centres": centres, "book": book,
         "waitlists": waitlists, "apply": begin_application,
+        "secureupload": secure_upload_link,
         "spainreminders": spain_reminders_enable,
         "stopspainreminders": spain_reminders_disable,
         "register": register_application, "application": application_status,
